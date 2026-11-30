@@ -401,6 +401,88 @@ function turnoverCard(sum, to) {
   });
 }
 
+/* ---------- 5. 美國資金水池 / 利率預期 ---------- */
+function usLiqCard(us, liq) {
+  const el = $('#usliq');
+  if (!liq?.length || !us || !us.tga) {
+    el.innerHTML = '<div class="card-head"><h2>美國資金水池</h2></div><p class="note">尚無資料。</p>';
+    return;
+  }
+  const t = (k, name, d = 0, unit = '十億') => {
+    const x = us[k];
+    if (!x) return '';
+    return tile(name, fmt(x.value, d), unit, `1週 ${sgn(x.chg7d, d)}／4週 ${sgn(x.chg28d, d)}・${x.date.slice(5).replace('-', '/')}`);
+  };
+  const v = (k, label, unit, digits = 0, extra = {}) => ({ label, type: 'line', rows: pick(liq, (r) => r[k]), unit, digits, ...extra });
+  const views = [
+    v('net', '淨流動性', '十億美元'), v('tga', 'TGA', '十億美元'), v('rrp', 'ON RRP', '十億美元', 1),
+    v('res', '準備金', '十億美元'), v('mmf', '貨幣基金', '十億美元'),
+    v('spread', 'SOFR−IORB', 'bp', 1, { lines: [0] }), v('srp', '常備回購', '十億美元', 2),
+  ].filter((x) => x.rows.length > 1);
+  seriesCard(el, {
+    title: '美國資金水池', date: us.rrp?.date || us.tga.date,
+    top: `<div class="tiles">
+      ${t('net', '淨流動性')}${t('tga', 'TGA 財政部帳戶')}${t('rrp', 'ON RRP 逆回購', 1)}${t('res', '銀行準備金')}
+      ${t('mmf', '貨幣基金(月)')}${t('spread', 'SOFR−IORB', 1, 'bp')}${t('srp', '常備回購用量', 2)}</div>`,
+    views, show: 260,
+    note: '單位：十億美元。淨流動性＝Fed 總資產 − TGA − ON RRP。TGA 上升會抽走銀行體系資金，ON RRP 下降代表資金釋出；SOFR 高於 IORB 且持續擴大代表隔夜融資趨緊。準備金與 Fed 總資產為週資料（週三），貨幣基金為月資料。來源：美國財政部、紐約聯儲、聯準會 H.4.1、財政部金融研究辦公室。',
+  });
+}
+function fedwatchCard(fw) {
+  const el = $('#fedwatch');
+  if (!fw?.meetings?.length) {
+    el.innerHTML = '<div class="card-head"><h2>FedWatch 利率預期</h2></div><p class="note">尚無資料。</p>';
+    return;
+  }
+  const [lo, hi] = fw.target;
+  const n = fw.meetings[0], l = fw.meetings[fw.meetings.length - 1];
+  const pc = (x) => (x * 100).toFixed(x > 0.995 || x < 0.005 ? 1 : 0) + '%';
+  const bounds = [...new Set(fw.meetings.flatMap((m) => m.dist.filter((d) => d.p >= 0.01).map((d) => d.lo)))].sort((a, b) => a - b);
+  const head = bounds.map((b) => `<th class="${b === lo ? 'cur' : ''}">${b.toFixed(2)}–${(b + 0.25).toFixed(2)}</th>`).join('');
+  const body = fw.meetings.map((m) => {
+    const cells = bounds.map((b) => {
+      const d = m.dist.find((x) => x.lo === b);
+      const p = d ? d.p : 0;
+      return `<td style="background:color-mix(in srgb, var(--accent) ${Math.round(p * 85)}%, transparent)">${p >= 0.005 ? Math.round(p * 100) + '%' : ''}</td>`;
+    }).join('');
+    return `<tr><td>${m.date.replaceAll('-', '/')}</td>${cells}<td><b>${m.implied.toFixed(2)}%</b></td></tr>`;
+  }).join('');
+  const moves = (l.implied - fw.start_rate) * 100;
+  const lead = n.cum.hike >= n.cum.hold && n.cum.hike >= n.cum.cut ? ['升息', n.cum.hike, 'up']
+    : n.cum.cut >= n.cum.hold ? ['降息', n.cum.cut, 'down'] : ['維持不變', n.cum.hold, 'flat'];
+  seriesCard(el, {
+    title: 'FedWatch 利率預期', date: fw.generated.slice(0, 10),
+    top: `<div class="tiles">
+      ${tile('目前目標區間', `${lo.toFixed(2)}–${hi.toFixed(2)}`, '%', fw.effr ? `EFFR ${fw.effr.toFixed(2)}%` : '')}
+      ${tile(`下次會議 ${n.date.slice(5).replace('-', '/')}`, pc(lead[1]), '', `最可能：${lead[0]}`, lead[2])}
+      ${tile('升／持平／降', `${pc(n.cum.hike)}／${pc(n.cum.hold)}／${pc(n.cum.cut)}`, '', '下次會議')}
+      ${tile(`至 ${l.date.slice(0, 7).replace('-', '/')} 累計`, sgn(moves, 0), 'bp', `約 ${sgn(moves / 25, 1)} 碼・隱含 ${l.implied.toFixed(2)}%`, cls(moves))}</div>
+      <div class="xscroll"><table class="mini fw"><thead><tr><th>會議日</th>${head}<th>隱含利率</th></tr></thead><tbody>${body}</tbody></table></div>`,
+    views: [{ label: '會後隱含利率路徑', type: 'line', rows: fw.meetings.map((m) => ({ time: m.date, value: m.implied })), unit: '%', digits: 2 }],
+    show: 20,
+    note: '表格為各次 FOMC 會後目標利率落在各區間的機率（粗框為目前區間）。由 CBOT 30 天期聯邦資金利率期貨價格，依 CME FedWatch 的算法自行推算；CME 網站無法直接抓取，數字可能與官方 FedWatch 略有出入。2027 年會議日為 Fed 暫定時程。',
+  });
+}
+
+function fxCard(us, fx) {
+  const el = $('#fx');
+  const f = us?.fx;
+  if (!fx?.length || !f) { el.innerHTML = '<div class="card-head"><h2>匯率</h2></div><p class="note">尚無資料。</p>'; return; }
+  const t = (k, name, d) => {
+    const x = f[k];
+    if (!x) return '';
+    return tile(name, fmt(x.value, d), '', `<span class="${cls(x.chg1d)}">日 ${sgn(x.chg1d, 2)}%</span>／5日 ${sgn(x.chg5d, 2)}%／20日 ${sgn(x.chg20d, 2)}%<br>近一年 ${fmt(x.low_1y, d)} ~ ${fmt(x.high_1y, d)}`);
+  };
+  const v = (k, label, digits) => ({ label, type: 'line', rows: pick(fx, (r) => r[k]), digits });
+  seriesCard(el, {
+    title: '美元指數與匯率', date: f.usdtwd?.date || f.dxy?.date,
+    top: `<div class="tiles">${t('dxy', '美元指數 DXY', 2)}${t('usdtwd', '美元兌台幣 USD/TWD', 3)}${t('usdjpy', '美元兌日圓 USD/JPY', 2)}</div>`,
+    views: [v('dxy', '美元指數', 2), v('usdtwd', 'USD/TWD', 3), v('usdjpy', 'USD/JPY', 2)].filter((x) => x.rows.length > 1),
+    show: 250,
+    note: '數值上升＝美元升值（台幣、日圓貶值）。台幣貶值常伴隨外資匯出。來源：Yahoo Finance，日收盤。',
+  });
+}
+
 /* ---------- AI 短評 ---------- */
 function aiCard(c) {
   if (!c) return;
@@ -537,6 +619,7 @@ function yuCard(ev, alloc, wk, twDaily) {
   futCard(sum, fut);
   marginCard(sum, mar);
   turnoverCard(sum, to);
+  Promise.all(['us_liquidity.json', 'fedwatch.json', 'us_summary.json', 'fx.json'].map(load)).then(([liq, fw, us, fx]) => { usLiqCard(us, liq); fedwatchCard(fw); fxCard(us, fx); });
   // 深淺色切換時重新整理（顏色取自 CSS 變數）
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
 })();
