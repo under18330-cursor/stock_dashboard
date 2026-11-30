@@ -43,6 +43,8 @@ jobs:
           if [ -n "$ANTHROPIC_API_KEY" ]; then pip install --quiet anthropic; fi
       - name: Fetch data
         run: python scripts/fetch.py ${{ inputs.backfill && '--backfill' || '' }}
+      - name: Fetch US liquidity and rate expectations
+        run: python scripts/us_macro.py ${{ inputs.backfill && '--backfill' || '' }} || echo "us_macro failed"
       - name: Analyze + commentary
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

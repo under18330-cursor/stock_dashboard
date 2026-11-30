@@ -130,3 +130,6 @@ table.yu tr.hl td { background: color-mix(in srgb, var(--yu-wait) 22%, transpare
 table.yu tr { cursor: pointer; }
 .yu-no { display: inline-flex; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; align-items: center; justify-content: center;
   color: #fff; font-size: 11px; font-weight: 700; }
+table.mini.fw td, table.mini.fw th { text-align: center; padding: 5px 4px; }
+table.mini.fw td:first-child, table.mini.fw th:first-child { text-align: left; white-space: nowrap; }
+table.mini.fw th.cur { outline: 2px solid var(--ink2); outline-offset: -2px; border-radius: 4px; }

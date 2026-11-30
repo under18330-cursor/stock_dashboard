@@ -204,6 +204,9 @@ def build_summary(twn_rows, names):
     yu = build_yu(s)
     if yu:
         s["yu"] = yu
+    us = load("us_summary.json", {})   # 由 scripts/us_macro.py 產生
+    if us:
+        s["us"] = us
     save("summary.json", s)
     return s
 
