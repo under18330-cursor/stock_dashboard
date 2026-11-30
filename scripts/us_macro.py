@@ -8,7 +8,7 @@
   data/fedwatch_log.json  每日紀錄：下次會議升/持平/降機率與年底隱含利率
   data/us_summary.json    前台與短評用的重點數字
 
-用法: python scripts/us_macro.py [--backfill] [--only fred,fedwatch]
+用法: python scripts/us_macro.py [--backfill] [--only fred,fx,fedwatch]
 """
 import argparse
 import calendar
@@ -316,6 +316,23 @@ def fetch_fedwatch():
     return fw
 
 
+# ---------- 匯率 ----------
+FX = {"dxy": "DX-Y.NYB", "usdtwd": "TWD=X", "usdjpy": "JPY=X"}   # 美元指數、美元兌台幣、美元兌日圓
+
+
+def fetch_fx(backfill):
+    by = {}
+    for key, sym in FX.items():
+        meta, bars = yahoo(sym, "2y" if backfill else "1mo", "1d")
+        off = meta.get("gmtoffset") or 0
+        for t, _o, _h, _l, c, _v in bars:
+            d = dt.datetime.fromtimestamp(t + off, dt.timezone.utc).strftime("%Y-%m-%d")
+            by.setdefault(d, {"d": d})[key] = round(c, 4 if key != "dxy" else 3)
+        time.sleep(1)
+    out = merge_rows("fx.json", list(by.values()))
+    log(f"  FX: {len(out)} rows, last {out[-1] if out else None}")
+
+
 # ---------- 摘要 ----------
 def build_summary():
     liq = load("us_liquidity.json")
@@ -337,6 +354,17 @@ def build_summary():
         v = latest(k)
         if v:
             s[k] = v
+    fx = load("fx.json")
+    fxs = {}
+    for k in FX:
+        ser = [(r["d"], r[k]) for r in fx if r.get(k) is not None]
+        if len(ser) > 22:
+            v = ser[-1][1]
+            pct = lambda n: round((v / ser[-1 - n][1] - 1) * 100, 2)
+            fxs[k] = {"date": ser[-1][0], "value": v, "chg1d": pct(1), "chg5d": pct(5), "chg20d": pct(20),
+                      "high_1y": max(x[1] for x in ser[-250:]), "low_1y": min(x[1] for x in ser[-250:])}
+    if fxs:
+        s["fx"] = fxs
     fw = load("fedwatch.json", {})
     if fw.get("meetings"):
         n, l = fw["meetings"][0], fw["meetings"][-1]
@@ -362,6 +390,13 @@ def main():
         except Exception as e:
             errors.append(f"fred: {e}")
             log(f"  !! fred failed: {e}")
+    if not only or "fx" in only:
+        log("[fx]")
+        try:
+            fetch_fx(a.backfill or not load("fx.json"))
+        except Exception as e:
+            errors.append(f"fx: {e}")
+            log(f"  !! fx failed: {e}")
     if not only or "fedwatch" in only:
         log("[fedwatch]")
         try:

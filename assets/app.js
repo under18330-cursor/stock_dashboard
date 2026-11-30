@@ -464,6 +464,25 @@ function fedwatchCard(fw) {
   });
 }
 
+function fxCard(us, fx) {
+  const el = $('#fx');
+  const f = us?.fx;
+  if (!fx?.length || !f) { el.innerHTML = '<div class="card-head"><h2>匯率</h2></div><p class="note">尚無資料。</p>'; return; }
+  const t = (k, name, d) => {
+    const x = f[k];
+    if (!x) return '';
+    return tile(name, fmt(x.value, d), '', `<span class="${cls(x.chg1d)}">日 ${sgn(x.chg1d, 2)}%</span>／5日 ${sgn(x.chg5d, 2)}%／20日 ${sgn(x.chg20d, 2)}%<br>近一年 ${fmt(x.low_1y, d)} ~ ${fmt(x.high_1y, d)}`);
+  };
+  const v = (k, label, digits) => ({ label, type: 'line', rows: pick(fx, (r) => r[k]), digits });
+  seriesCard(el, {
+    title: '美元指數與匯率', date: f.usdtwd?.date || f.dxy?.date,
+    top: `<div class="tiles">${t('dxy', '美元指數 DXY', 2)}${t('usdtwd', '美元兌台幣 USD/TWD', 3)}${t('usdjpy', '美元兌日圓 USD/JPY', 2)}</div>`,
+    views: [v('dxy', '美元指數', 2), v('usdtwd', 'USD/TWD', 3), v('usdjpy', 'USD/JPY', 2)].filter((x) => x.rows.length > 1),
+    show: 250,
+    note: '數值上升＝美元升值（台幣、日圓貶值）。台幣貶值常伴隨外資匯出。來源：Yahoo Finance，日收盤。',
+  });
+}
+
 /* ---------- AI 短評 ---------- */
 function aiCard(c) {
   if (!c) return;
@@ -600,7 +619,7 @@ function yuCard(ev, alloc, wk, twDaily) {
   futCard(sum, fut);
   marginCard(sum, mar);
   turnoverCard(sum, to);
-  Promise.all(['us_liquidity.json', 'fedwatch.json', 'us_summary.json'].map(load)).then(([liq, fw, us]) => { usLiqCard(us, liq); fedwatchCard(fw); });
+  Promise.all(['us_liquidity.json', 'fedwatch.json', 'us_summary.json', 'fx.json'].map(load)).then(([liq, fw, us, fx]) => { usLiqCard(us, liq); fedwatchCard(fw); fxCard(us, fx); });
   // 深淺色切換時重新整理（顏色取自 CSS 變數）
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
 })();
