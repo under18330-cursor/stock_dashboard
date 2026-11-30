@@ -405,7 +405,7 @@ function turnoverCard(sum, to) {
 function usLiqCard(us, liq) {
   const el = $('#usliq');
   if (!liq?.length || !us || !us.tga) {
-    el.innerHTML = '<div class="card-head"><h2>美國資金水池</h2></div><p class="note">尚無資料（FRED 來源尚未抓到）。</p>';
+    el.innerHTML = '<div class="card-head"><h2>美國資金水池</h2></div><p class="note">尚無資料。</p>';
     return;
   }
   const t = (k, name, d = 0, unit = '十億') => {
@@ -416,16 +416,16 @@ function usLiqCard(us, liq) {
   const v = (k, label, unit, digits = 0, extra = {}) => ({ label, type: 'line', rows: pick(liq, (r) => r[k]), unit, digits, ...extra });
   const views = [
     v('net', '淨流動性', '十億美元'), v('tga', 'TGA', '十億美元'), v('rrp', 'ON RRP', '十億美元', 1),
-    v('res', '準備金', '十億美元'), v('mmf_retail', '零售貨幣基金', '十億美元'),
-    v('spread', 'SOFR−IORB', 'bp', 1, { lines: [0] }), v('oas', '高收益債 OAS', '%', 2), v('srp', '常備回購', '十億美元', 2),
+    v('res', '準備金', '十億美元'), v('mmf', '貨幣基金', '十億美元'),
+    v('spread', 'SOFR−IORB', 'bp', 1, { lines: [0] }), v('srp', '常備回購', '十億美元', 2),
   ].filter((x) => x.rows.length > 1);
   seriesCard(el, {
     title: '美國資金水池', date: us.rrp?.date || us.tga.date,
     top: `<div class="tiles">
       ${t('net', '淨流動性')}${t('tga', 'TGA 財政部帳戶')}${t('rrp', 'ON RRP 逆回購', 1)}${t('res', '銀行準備金')}
-      ${t('mmf_retail', '零售貨幣基金(月)')}${t('spread', 'SOFR−IORB', 1, 'bp')}${t('oas', '高收益債 OAS', 2, '%')}${t('srp', '常備回購用量', 2)}</div>`,
+      ${t('mmf', '貨幣基金(月)')}${t('spread', 'SOFR−IORB', 1, 'bp')}${t('srp', '常備回購用量', 2)}</div>`,
     views, show: 260,
-    note: '單位：十億美元。淨流動性＝Fed 總資產 − TGA − ON RRP。TGA 上升會抽走銀行體系資金，ON RRP 下降代表資金釋出；SOFR 高於 IORB 且持續擴大代表隔夜融資趨緊。TGA、準備金、Fed 總資產為週資料。來源：FRED。',
+    note: '單位：十億美元。淨流動性＝Fed 總資產 − TGA − ON RRP。TGA 上升會抽走銀行體系資金，ON RRP 下降代表資金釋出；SOFR 高於 IORB 且持續擴大代表隔夜融資趨緊。準備金與 Fed 總資產為週資料（週三），貨幣基金為月資料。來源：美國財政部、紐約聯儲、聯準會 H.4.1、財政部金融研究辦公室。',
   });
 }
 function fedwatchCard(fw) {

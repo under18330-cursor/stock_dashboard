@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""美國資金水池（FRED）與利率預期（Fed funds 期貨，FedWatch 算法）。
+"""美國資金水池（財政部／紐約聯儲／聯準會／OFR）與利率預期（Fed funds 期貨，FedWatch 算法）。
 
 輸出:
   data/us_liquidity.json  每日一列：TGA、ON RRP、準備金、Fed 總資產、淨流動性、貨幣基金、
@@ -23,64 +23,156 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fetch import TW, http, http_json, load, log, merge_rows, save, yahoo  # noqa: E402
 
-# ---------- FRED ----------
-# key: (FRED 代號, 是否把百萬美元換成十億美元)
-FRED = {
-    "tga": ("WTREGEN", True),        # 財政部一般帳戶（週三值）
-    "rrp": ("RRPONTSYD", False),     # 隔夜逆回購餘額（日）
-    "res": ("WRESBAL", True),        # 銀行準備金（週均）
-    "walcl": ("WALCL", True),        # Fed 總資產（週三值）
-    "mmf": ("MMMFFAQ027S", True),    # 貨幣市場基金總資產（季，Fed 資金流量表）
-    "mmf_retail": ("RMFSL", False),  # 零售型貨幣基金（月）
-    "sofr": ("SOFR", False),
-    "sofr99": ("SOFR99", False),
-    "iorb": ("IORB", False),
-    "effr": ("EFFR", False),
-    "tgt_lo": ("DFEDTARL", False),
-    "tgt_hi": ("DFEDTARU", False),
-    "oas": ("BAMLH0A0HYM2", False),  # ICE BofA 高收益債 OAS（%）
-    "srp": ("RPONTSYD", False),      # Fed 隔夜回購操作（常備回購）用量
-}
+# ---------- 資金水池：直接抓原始發布單位（FRED 會擋雲端主機） ----------
+NYFED = "https://markets.newyorkfed.org/api"
+IORB_BELOW_TOP = 0.10   # 2021 年以來 IORB = 目標區間上限 − 10bp
 
 
-def fred_series(sid, start):
-    raw = http(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}",
-               headers={"Accept": "text/csv,*/*"}, retries=2, timeout=40).decode("utf-8", "ignore")
+def src_tga(start):
+    """財政部每日報表（DTS）：TGA 收盤餘額，百萬美元 -> 十億美元。"""
+    url = ("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/"
+           "operating_cash_balance?fields=record_date,account_type,open_today_bal"
+           f"&filter=record_date:gte:{start}&sort=record_date&page%5Bsize%5D=5000")
     out = {}
-    for r in csv.reader(io.StringIO(raw)):
-        if len(r) >= 2 and r[0][:2] == "20":
-            try:
-                out[r[0]] = float(r[1])
-            except ValueError:
-                pass
+    for r in http_json(url)["data"]:
+        if "Closing Balance" in r["account_type"] and r["open_today_bal"] not in (None, "null"):
+            out[r["record_date"]] = {"tga": round(float(r["open_today_bal"]) / 1000, 1)}
+    return out
+
+
+def src_rates(start, end):
+    """紐約聯儲：SOFR（含第 99 百分位）、EFFR 與目標區間。"""
+    out = {}
+    j = http_json(f"{NYFED}/rates/secured/sofr/search.json?startDate={start}&endDate={end}")
+    for r in j.get("refRates", []):
+        out.setdefault(r["effectiveDate"], {}).update(sofr=r.get("percentRate"), sofr99=r.get("percentPercentile99"))
+    time.sleep(0.5)
+    j = http_json(f"{NYFED}/rates/unsecured/effr/search.json?startDate={start}&endDate={end}")
+    for r in j.get("refRates", []):
+        row = out.setdefault(r["effectiveDate"], {})
+        row.update(effr=r.get("percentRate"), tgt_lo=r.get("targetRateFrom"), tgt_hi=r.get("targetRateTo"))
+        if r.get("targetRateTo") is not None:
+            row["iorb"] = round(r["targetRateTo"] - IORB_BELOW_TOP, 2)
+    return out
+
+
+def src_rrp(start, end):
+    """紐約聯儲：隔夜逆回購（ON RRP）每日承作金額，十億美元。"""
+    j = http_json(f"{NYFED}/rp/reverserepo/propositions/search.json?startDate={start}&endDate={end}")
+    out = {}
+    for o in (j.get("repo") or {}).get("operations", []):
+        d = o["operationDate"]
+        out.setdefault(d, {"rrp": 0.0})
+        out[d]["rrp"] = round(out[d]["rrp"] + (o.get("totalAmtAccepted") or 0) / 1e9, 3)
+    return out
+
+
+def src_repo(n):
+    """紐約聯儲：常備回購（隔夜回購操作）每日承作金額，十億美元。"""
+    j = http_json(f"{NYFED}/rp/repo/all/results/last/{n}.json")
+    out = {}
+    for o in (j.get("repo") or {}).get("operations", []):
+        if o.get("operationType") != "Repo":
+            continue
+        d = o["operationDate"]
+        out.setdefault(d, {"srp": 0.0})
+        out[d]["srp"] = round(out[d]["srp"] + (o.get("totalAmtAccepted") or 0) / 1e9, 3)
+    return out
+
+
+def src_mmf(start):
+    """財政部金融研究辦公室（OFR）：貨幣市場基金總資產，月資料，十億美元。"""
+    j = http_json("https://data.financialresearch.gov/v1/series/timeseries"
+                  f"?mnemonic=MMF-MMF_TOT-M&start_date={start}")
+    return {d: {"mmf": round(v / 1e9, 1)} for d, v in j if v is not None}
+
+
+def h41_page(url):
+    """解析 Fed H.4.1：回傳 (週三日期, 準備金, 總資產)，十億美元。"""
+    import html as _html
+    import re
+    t = http(url, retries=1, timeout=30).decode("utf-8", "ignore")
+    m = re.search(r"Release Date:\s*([A-Za-z]+ \d{1,2}, \d{4})", t)
+    if not m:
+        return None
+    rel = dt.datetime.strptime(m.group(1).strip(), "%B %d, %Y").date()
+    wed = rel - dt.timedelta(days=(rel.weekday() - 2) % 7 or 7)   # 發布日前最近的週三
+    res = assets = None
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", t, flags=re.S):
+        c = [re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", "", x))).strip()
+             for x in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, flags=re.S)]
+        if not c:
+            continue
+        nums = [x for x in c[1:] if re.fullmatch(r"[\d,]+", x)]
+        if c[0].startswith("Reserve balances with Federal Reserve Banks") and nums and res is None:
+            res = float(nums[-1].replace(",", "")) / 1000          # 最後一欄＝週三水準
+        elif c[0] == "Total assets" and nums and assets is None:
+            assets = float(nums[0].replace(",", "")) / 1000
+    if res is None and assets is None:
+        return None
+    return wed.isoformat(), res, assets
+
+
+def src_h41(weeks):
+    out = {}
+    base = "https://www.federalreserve.gov/releases/h41"
+    urls = [f"{base}/current/h41.htm"]
+    thu = dt.datetime.now(TW).date()
+    thu -= dt.timedelta(days=(thu.weekday() - 3) % 7)
+    for i in range(1, weeks):
+        urls.append((thu - dt.timedelta(days=7 * i)).strftime(f"{base}/%Y%m%d/h41.htm"))
+    for u in urls:
+        r = None
+        try:
+            r = h41_page(u)
+        except Exception:
+            # 遇假日延後一天發布
+            if "current" not in u:
+                d = dt.datetime.strptime(u.split("/")[-2], "%Y%m%d").date() + dt.timedelta(days=1)
+                try:
+                    r = h41_page(d.strftime(f"{base}/%Y%m%d/h41.htm"))
+                except Exception:
+                    r = None
+        if r:
+            row = out.setdefault(r[0], {})
+            if r[1] is not None:
+                row["res"] = round(r[1], 1)
+            if r[2] is not None:
+                row["walcl"] = round(r[2], 1)
+        time.sleep(0.4)
     return out
 
 
 def fetch_fred(backfill):
+    """名稱沿用舊版；實際來源為財政部、紐約聯儲、聯準會與 OFR。"""
     today = dt.datetime.now(TW).date()
-    start = (today - dt.timedelta(days=800 if backfill else 120)).isoformat()
+    start = (today - dt.timedelta(days=400 if backfill else 45)).isoformat()
+    end = today.isoformat()
     by, failed = {}, []
-    for key, (sid, to_bn) in FRED.items():
+    jobs = [("TGA", lambda: src_tga(start)), ("SOFR/EFFR", lambda: src_rates(start, end)),
+            ("ON RRP", lambda: src_rrp(start, end)), ("常備回購", lambda: src_repo(600 if backfill else 60)),
+            ("貨幣基金", lambda: src_mmf((today - dt.timedelta(days=800)).isoformat())),
+            ("H.4.1", lambda: src_h41(58 if backfill else 3))]
+    for name, fn in jobs:
         try:
-            ser = fred_series(sid, start)
+            part = fn()
+            for d, vals in part.items():
+                if d >= start or name == "貨幣基金":
+                    by.setdefault(d, {"d": d}).update({k: v for k, v in vals.items() if v is not None})
+            log(f"  {name}: {len(part)} rows")
         except Exception as e:
-            failed.append(f"{sid}: {e}")
-            continue
-        for d, v in ser.items():
-            if to_bn and abs(v) > 50000:   # 百萬美元 -> 十億美元
-                v = v / 1000
-            by.setdefault(d, {"d": d})[key] = round(v, 3)
-        log(f"  {sid}: {len(ser)} rows")
-        time.sleep(0.6)
+            failed.append(f"{name}: {e}")
+            log(f"  !! {name} failed: {e}")
+        time.sleep(0.5)
     if not by:
-        raise RuntimeError("FRED 全部失敗: " + "; ".join(failed)[:300])
+        raise RuntimeError("資金水池來源全部失敗: " + "; ".join(failed)[:300])
     rows = merge_rows("us_liquidity.json", list(by.values()))
 
     # 衍生欄位：淨流動性 = Fed 總資產 − TGA − ON RRP；SOFR−IORB 利差（bp）
     last = {}
     derived = []
     for r in rows:
-        for k in ("rrp", "tga", "walcl"):
+        for k in ("rrp", "tga"):
             if r.get(k) is not None:
                 last[k] = r[k]
         row = {"d": r["d"]}
@@ -229,7 +321,7 @@ def build_summary():
     liq = load("us_liquidity.json")
     s = {}
 
-    def latest(k, back_days=(7, 28)):
+    def latest(k, back_days=(7, 28, 56)):
         ser = [(r["d"], r[k]) for r in liq if r.get(k) is not None]
         if not ser:
             return None
@@ -240,8 +332,8 @@ def build_summary():
             prev = [x for x in ser if x[0] <= cut]
             o[f"chg{n}d"] = round(v - prev[-1][1], 2) if prev else None
         return o
-    for k in ("net", "tga", "rrp", "res", "walcl", "mmf", "mmf_retail", "sofr", "iorb", "sofr99",
-              "spread", "oas", "srp", "effr"):
+    for k in ("net", "tga", "rrp", "res", "walcl", "mmf", "sofr", "iorb", "sofr99",
+              "spread", "srp", "effr"):
         v = latest(k)
         if v:
             s[k] = v

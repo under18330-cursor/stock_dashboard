@@ -30,7 +30,7 @@ const SETS = [
     ['index_DJI.json', { o: '道瓊 開', h: '道瓊 高', l: '道瓊 低', c: '道瓊 收', v: '道瓊 成交量' }],
     ['index_SOX.json', { o: '費半 開', h: '費半 高', l: '費半 低', c: '費半 收' }],  // 費半 Yahoo 無成交量
   ]],
-  ['美國資金水池', 'us_liquidity.json', { d: '日期', net: '淨流動性', walcl: 'Fed總資產', tga: 'TGA', rrp: 'ON RRP', res: '準備金', mmf: '貨幣基金(季)', mmf_retail: '零售貨幣基金(月)', sofr: 'SOFR', iorb: 'IORB', sofr99: 'SOFR 99%', spread: 'SOFR-IORB(bp)', oas: '高收益債OAS(%)', srp: '常備回購' }],
+  ['美國資金水池', 'us_liquidity.json', { d: '日期', net: '淨流動性', walcl: 'Fed總資產', tga: 'TGA', rrp: 'ON RRP', res: '準備金', mmf: '貨幣基金(月)', sofr: 'SOFR', iorb: 'IORB', sofr99: 'SOFR 99%', spread: 'SOFR-IORB(bp)', srp: '常備回購' }],
   ['利率預期紀錄', 'fedwatch_log.json', { d: '日期', next: '下次會議', hike: '升息機率', hold: '持平機率', cut: '降息機率', last: '最遠會議', last_implied: '隱含利率', moves_bp: '累計變動(bp)' }],
   ['AI短評', 'commentary_log.json', { d: '時段', source: '來源', headline: '總結', body: '內容' }],
 ];
