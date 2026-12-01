@@ -579,19 +579,14 @@ def _count(x):
     return int(m.group(1).replace(",", "")), (int(m.group(2).replace(",", "")) if m.group(2) else None)
 
 
-def twse_breadth(d):
-    """證交所每日收盤行情（大盤統計）的「漲跌證券數合計」，取股票欄。"""
-    j = http_json("https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?response=json&type=MS"
-                  f"&date={d.replace('-', '')}",
-                  headers={**TWSE_H, "Referer": "https://www.twse.com.tw/zh/trading/historical/mi-index.html"})
-    if j.get("stat") != "OK":
-        return None
-    for t in j.get("tables") or []:
+def _counts(tables):
+    """從 MI_INDEX 的表格中取「漲跌證券數合計」的股票欄。"""
+    for t in tables or []:
         fields = t.get("fields") or []
         if "漲跌證券數" not in (t.get("title") or "") or not t.get("data"):
             continue
         col = fields.index("股票") if "股票" in fields else len(fields) - 1
-        row = {"d": d}
+        row = {}
         for r in t["data"]:
             n, lim = _count(r[col])
             if r[0].startswith("上漲"):
@@ -605,12 +600,52 @@ def twse_breadth(d):
     return None
 
 
+def _candles(tables):
+    """由個股每日收盤行情數紅 K（收 > 開）與黑 K（收 < 開）家數；只算一般股票（4 碼、非 0 開頭）。"""
+    for t in tables or []:
+        f = t.get("fields") or []
+        if "每日收盤行情" not in (t.get("title") or "") or "開盤價" not in f or "收盤價" not in f:
+            continue
+        io, ic = f.index("開盤價"), f.index("收盤價")
+        red = black = 0
+        for r in t.get("data") or []:
+            code = str(r[0]).strip()
+            if len(code) != 4 or not code.isdigit() or code[0] == "0":
+                continue
+            o, c = num(r[io]), num(r[ic])
+            if o is None or c is None:
+                continue
+            red += c > o
+            black += c < o
+        if red + black > 100:
+            return {"red": red, "black": black}
+    return {}
+
+
+def twse_breadth(d):
+    """證交所每日收盤行情：漲跌家數（官方統計）＋紅 K／黑 K 家數（由個股行情計算）。"""
+    h = {**TWSE_H, "Referer": "https://www.twse.com.tw/zh/trading/historical/mi-index.html"}
+    url = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?response=json&date=" + d.replace("-", "")
+    j = http_json(url + "&type=ALLBUT0999", headers=h)
+    if j.get("stat") != "OK":
+        return None
+    row = _counts(j.get("tables"))
+    extra = _candles(j.get("tables"))
+    if row is None:  # 個股行情的回應若不含統計表，再單獨查大盤統計
+        time.sleep(TWSE_PAUSE)
+        j = http_json(url + "&type=MS", headers=h)
+        row = _counts(j.get("tables")) if j.get("stat") == "OK" else None
+    return {"d": d, **row, **extra} if row else None
+
+
 def fetch_breadth(backfill):
     """上市股票每日漲跌家數；騰落指數 ADL = 每日（上漲−下跌）家數的累計。"""
-    have = {r["d"] for r in load("adl.json")}
+    cur = {r["d"]: r for r in load("adl.json")}
     days = [r["d"] for r in load("index_TWII.json")][-250:]
     today = dt.datetime.now(TW).date().isoformat()
-    todo = [d for d in reversed(days) if d not in have][:60 if backfill else ADL_PER_RUN]
+    # 沒抓過的日期優先，其次是還沒有紅 K／黑 K 家數的日期；都由新到舊
+    todo = ([d for d in reversed(days) if d not in cur] +
+            [d for d in reversed(days) if d in cur and "red" not in cur[d]])[:60 if backfill else ADL_PER_RUN]
     rows = []
     for d in todo:
         try:
@@ -627,11 +662,13 @@ def fetch_breadth(backfill):
     out = merge_rows("adl.json", rows)
     acc = 0
     for r in out:  # 累計值每次由最早一筆重算（補進更早的日期後基準會跟著往前）
+        tot = r["up"] + r["down"] + (r.get("flat") or 0)
         r["net"] = r["up"] - r["down"]
+        r["ratio"] = round(r["up"] / tot * 100, 2) if tot else None  # 上漲家數／全部家數
         acc += r["net"]
         r["adl"] = acc
     save("adl.json", out)
-    log(f"  騰落指數: +{len(rows)} total {len(out)}")
+    log(f"  騰落指數: +{len(rows)} total {len(out)}，紅黑K {sum(1 for r in out if 'red' in r)} 日")
 
 
 def apply_twse_volume():
