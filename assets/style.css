@@ -153,3 +153,6 @@ table.mini.fw th.cur { outline: 2px solid var(--ink2); outline-offset: -2px; bor
 .ta-sc div { background: var(--wash); border-left: 4px solid var(--c); border-radius: 8px; padding: 8px 10px; }
 .ta-sc p { margin: 2px 0 0; color: var(--ink2); font-size: 13px; }
 table.ta-t td, table.ta-t th { text-align: left; }
+.btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 600; }
+.btn.primary:hover { background: var(--ink2); }
+.top nav { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
