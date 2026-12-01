@@ -483,70 +483,78 @@ function fxCard(us, fx) {
   });
 }
 
-/* ---------- 市場廣度：騰落指數 ---------- */
-function adlCard(adl, twDaily) {
+/* ---------- 市場廣度：騰落線 ---------- */
+const BREADTH_LAMP = { confirm_up: 'red', bullish_div: 'red', confirm_down: 'green', bearish_div: 'green', unknown: '' };  // 台股慣例：紅＝偏多、綠＝偏空
+function adlCard(adl, twDaily, sum, com) {
   const el = $('#adl');
   if (!el) return;
-  if (!adl?.length) { el.previousElementSibling?.remove(); el.parentElement.remove(); return; }
-  const last = adl[adl.length - 1], n = adl.length;
-  const back = (k) => n > k ? last.adl - adl[n - 1 - k].adl : null;
-  const tw = new Map((twDaily || []).map((r) => [r.d, r.c]));
-  const idxRows = adl.filter((r) => tw.has(r.d)).map((r) => ({ time: r.d, value: tw.get(r.d) }));
-  // 近 20 日指數與騰落指數方向是否背離
-  let hint = '';
-  if (n > 20 && tw.has(last.d) && tw.has(adl[n - 21].d)) {
-    const di = tw.get(last.d) - tw.get(adl[n - 21].d), da = back(20);
-    hint = di > 0 && da < 0 ? '近 20 日指數漲、騰落指數跌：漲勢集中在少數權值股' :
-      di < 0 && da > 0 ? '近 20 日指數跌、騰落指數升：多數個股已先止穩' :
-      di > 0 ? '近 20 日指數與騰落指數同步走高' : '近 20 日指數與騰落指數同步走低';
-  }
-  const total = last.up + last.down + (last.flat || 0);
+  if (!adl?.length) { el.previousElementSibling?.remove(); el.remove(); return; }
+  adl.forEach((r) => { const t = r.up + r.down + (r.flat || 0); r.ratio = t ? r.up / t * 100 : null; });
+  const last = adl[adl.length - 1], prev = adl[adl.length - 2], n = adl.length;
+  const avg = (k) => n >= k ? adl.slice(-k).reduce((a, r) => a + r.ratio, 0) / k : null;
+  const pc = (x) => x == null ? '—' : `<span class="${x >= 50 ? 'up' : 'down'}">${fmt(x, 2)}</span>`;
+  const b = sum?.breadth, note = com?.breadth;
+  const ohlc = new Map((twDaily || []).map((r) => [r.d, r]));
+  const days = adl.filter((r) => ohlc.has(r.d));
+  const by = new Map(days.map((r) => [r.d, r]));
   el.innerHTML = `
-    <div class="card-head"><h2>騰落指數 ADL（上市股票漲跌家數）</h2><span class="tag">資料日 ${last.d.replaceAll('-', '/')}</span></div>
-    <div class="tiles">
-      ${tile('上漲家數', fmt(last.up), '家', last.up_limit != null ? `漲停 ${fmt(last.up_limit)} 家` : '', 'up')}
-      ${tile('下跌家數', fmt(last.down), '家', last.down_limit != null ? `跌停 ${fmt(last.down_limit)} 家` : '', 'down')}
-      ${tile('持平', fmt(last.flat), '家', total ? `上漲占比 ${fmt(last.up / total * 100, 0)}%` : '')}
-      ${tile('當日漲跌家數差', sgn(last.net), '家', '', cls(last.net))}
-      ${tile('騰落指數', fmt(last.adl), '', `5日 ${sgn(back(5))}／20日 ${sgn(back(20))}`)}</div>
-    ${hint ? `<p class="note" style="margin:0 0 8px;font-size:12.5px;color:var(--ink2)">${hint}</p>` : ''}
-    <div class="tabs"></div>
-    <div class="legend"></div>
-    <div class="chart"></div>
-    <p class="note">騰落指數＝每日（上漲家數 − 下跌家數）的累計，自 ${adl[0].d.replaceAll('-', '/')} 起算，看的是走勢方向而非絕對數值。指數創高但騰落指數沒跟上，代表上漲家數變少、漲勢集中；指數破底但騰落指數未破底，代表多數個股賣壓已減輕。範圍為上市股票（不含 ETF、權證），來源：臺灣證券交易所每日收盤行情。</p>`;
+    <div class="card-head"><h2>騰落線 Advance-Decline Line（上市股票）</h2><span class="tag">資料日 ${last.d.replaceAll('-', '/')}</span></div>
+    <div class="adl-ai">
+      <div class="yu-head"><i class="lamp big ${BREADTH_LAMP[b?.state] === 'red' ? 'red' : BREADTH_LAMP[b?.state] === 'green' ? 'green' : ''}"></i><b>騰落指標短評</b>
+        <span class="verdict">${esc(b?.verdict || '尚無判讀')}</span>
+        ${note ? `<span class="tag">${note.source === 'rule-based' ? '規則式摘要' : esc(note.source)}・資料日 ${esc(note.date || '').replaceAll('-', '/')}</span>` : ''}</div>
+      ${note?.text ? `<p>${esc(note.text).replace(/^【(.+?)】/, '')}</p>` : ''}
+      <details><summary>怎麼看這個指標</summary>
+        <ul>
+          <li><b>騰落線</b>＝每日（上漲家數 − 下跌家數）的累計。數值本身沒有意義，看的是方向，以及和加權指數是否一致。</li>
+          <li><b>趨勢確認</b>：指數與騰落線同向。同步走高代表多數個股都在漲，漲勢較扎實；同步走低代表下跌是全面性的。</li>
+          <li><b>負背離</b>：指數續漲或創高，騰落線卻走低。漲勢靠少數大型權值股撐著，多數個股已轉弱，常見於波段高檔。</li>
+          <li><b>正背離</b>：指數續跌或破底，騰落線卻不再破底。多數個股賣壓已減輕，常見於波段低檔。</li>
+          <li><b>上漲比例</b>＝上漲家數／全部家數，高於 50% 表示當天多數個股上漲；3 日、5 日平均用來看廣度是在擴散還是收斂。</li>
+          <li><b>紅 K／黑 K</b>＝收盤高於／低於開盤的家數，可分辨開低走高（紅 K 多）還是開高走低（黑 K 多）。</li>
+          <li><b>限制</b>：每檔股票不論大小都算一票，而加權指數由大型股主導，兩者可能長時間不同步；背離是提醒，不是進出訊號。</li>
+        </ul></details>
+    </div>
+    <div class="xscroll"><table class="mini adl-t"><thead>
+      <tr><th colspan="4">上漲比例（%）</th><th colspan="6">家數</th></tr>
+      <tr><th>今日</th><th>昨日</th><th>3日平均</th><th>5日平均</th><th>上漲</th><th>漲停</th><th>紅K</th><th>下跌</th><th>跌停</th><th>黑K</th></tr></thead>
+      <tbody><tr><td>${pc(last.ratio)}</td><td>${pc(prev?.ratio)}</td><td>${pc(avg(3))}</td><td>${pc(avg(5))}</td>
+        <td class="up">${fmt(last.up)}</td><td class="up">${fmt(last.up_limit)}</td><td class="up">${fmt(last.red)}</td>
+        <td class="down">${fmt(last.down)}</td><td class="down">${fmt(last.down_limit)}</td><td class="down">${fmt(last.black)}</td></tr></tbody></table></div>
+    <div class="card-head" style="margin:6px 0 0"><div class="legend"></div><div class="tabs range"></div></div>
+    <div class="pane-t">騰落線</div><div class="chart adl-a"></div>
+    <div class="pane-t">淨上漲家數（上漲 − 下跌）</div><div class="chart adl-b"></div>
+    <div class="pane-t">加權指數</div><div class="chart adl-c"></div>
+    <p class="note">上漲比例＝上漲家數／全部家數，比例愈高代表當天上漲的個股愈多。範圍為上市股票（不含 ETF、權證），漲跌與漲跌停家數取自臺灣證券交易所每日收盤行情，紅 K／黑 K 由個股開收盤價計算。騰落線自 ${adl[0].d.replaceAll('-', '/')} 起累計，歷史仍在回補時數值基準會變動。</p>`;
   const legend = $('.legend', el);
-  let chart;
-  function draw(i) {
-    if (chart) { charts.splice(charts.indexOf(chart), 1); chart.remove(); }
-    chart = makeChart($('.chart', el));
-    const pf = { type: 'custom', minMove: 1, formatter: (x) => fmt(x, 0) };
-    let a, b, def;
-    if (i === 0) {  // 騰落指數（右軸）對照加權指數（左軸）
-      chart.applyOptions({ leftPriceScale: { visible: true, borderColor: css('--axis') } });
-      b = chart.addLineSeries({ priceScaleId: 'left', color: css('--muted'), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, priceFormat: pf });
-      b.setData(idxRows);
-      a = chart.addLineSeries({ color: css('--accent'), lineWidth: 2, priceLineVisible: false, priceFormat: pf });
-      a.setData(pick(adl, (r) => r.adl));
-      const sw = (v) => `<i class="sw" style="background:var(${v})"></i>`;
-      const show = (t, va, vb) => { legend.innerHTML = `<b>${dateOf(t)}</b>　${sw('--accent')}騰落指數 <b>${fmt(va)}</b>　${sw('--muted')}加權指數（左軸） <b>${fmt(vb, 0)}</b>`; };
-      def = () => show(last.d, last.adl, tw.get(last.d));
-      chart.subscribeCrosshairMove((p) => {
-        const x = p.time && p.seriesData.get(a);
-        if (!x) return def();
-        show(p.time, x.value, p.seriesData.get(b)?.value);
-      });
-    } else {
-      a = chart.addHistogramSeries({ priceLineVisible: false, priceFormat: pf });
-      a.setData(pick(adl, (r) => r.net).map((r) => ({ ...r, color: r.value >= 0 ? css('--up') : css('--down') })));
-      const show = (t, v) => { legend.innerHTML = `<b>${dateOf(t)}</b>　上漲 − 下跌家數 <b class="${cls(v)}">${sgn(v)}</b> 家`; };
-      def = () => show(last.d, last.net);
-      chart.subscribeCrosshairMove((p) => { const x = p.time && p.seriesData.get(a); if (!x) return def(); show(p.time, x.value); });
-    }
-    showLast(chart, 250, adl.length);
-    def();
-  }
-  tabs($('.tabs', el), ['騰落指數 × 加權指數', '每日漲跌家數差'], draw);
-  draw(0);
+  const pf = { type: 'custom', minMove: 1, formatter: (x) => fmt(x, 0) };
+  const mk = (sel, time) => {
+    const c = makeChart($(sel, el));
+    c.applyOptions({ timeScale: { visible: time, borderColor: css('--axis') }, rightPriceScale: { minimumWidth: 72, borderColor: css('--axis') } });
+    return c;
+  };
+  const cA = mk('.adl-a', false), cB = mk('.adl-b', false), cC = mk('.adl-c', true);
+  const sA = cA.addLineSeries({ color: css('--up'), lineWidth: 2, priceLineVisible: false, priceFormat: pf });
+  sA.setData(days.map((r) => ({ time: r.d, value: r.adl })));
+  const sB = cB.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false, priceFormat: pf });
+  sB.setData(days.map((r) => ({ time: r.d, value: r.net, color: r.net >= 0 ? css('--up') : css('--down') })));
+  const sC = cC.addCandlestickSeries({ ...candleOpts(), priceFormat: pf });
+  sC.setData(days.map((r) => { const k = ohlc.get(r.d); return { time: r.d, open: k.o, high: k.h, low: k.l, close: k.c }; }));
+  const all = [cA, cB, cC];
+  let lock = false;
+  all.forEach((c) => c.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+    if (lock || !r) return;
+    lock = true; all.forEach((o) => { if (o !== c) o.timeScale().setVisibleLogicalRange(r); }); lock = false;
+  }));
+  const tkey = (t) => typeof t === 'string' ? t : `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
+  const show = (d) => {
+    const r = by.get(d) || last, k = ohlc.get(r.d);
+    legend.innerHTML = `<b>${r.d.replaceAll('-', '/')}</b>　騰落線 <b>${fmt(r.adl)}</b>　淨上漲 <b class="${cls(r.net)}">${sgn(r.net)}</b> 家　上漲比例 <b>${fmt(r.ratio, 1)}%</b>　加權 <b>${fmt(k?.c, 0)}</b>`;
+  };
+  all.forEach((c) => c.subscribeCrosshairMove((p) => show(p.time ? tkey(p.time) : last.d)));
+  const range = (i) => all.forEach((c) => showLast(c, i === 0 ? 125 : 250, days.length));
+  tabs($('.tabs.range', el), ['6個月', '1年'], range);
+  range(0); show(last.d);
 }
 
 /* ---------- AI 短評 ---------- */
@@ -685,7 +693,7 @@ function yuCard(ev, alloc, wk, twDaily) {
   futCard(sum, fut);
   marginCard(sum, mar);
   turnoverCard(sum, to);
-  load('adl.json').then((adl) => adlCard(adl, idx[0]));
+  load('adl.json').then((adl) => adlCard(adl, idx[0], sum, com));
   Promise.all(['us_liquidity.json', 'fedwatch.json', 'us_summary.json', 'fx.json'].map(load)).then(([liq, fw, us, fx]) => { usLiqCard(us, liq); fedwatchCard(fw); fxCard(us, fx); });
   // 深淺色切換時重新整理（顏色取自 CSS 變數）
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());

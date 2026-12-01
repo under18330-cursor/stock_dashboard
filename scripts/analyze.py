@@ -104,6 +104,67 @@ def build_twn_fear():
     return rows, names
 
 
+# ---------- 市場廣度（騰落線） ----------
+def build_breadth():
+    """上市漲跌家數與騰落線的判讀。state: confirm_up / confirm_down / bearish_div / bullish_div / unknown。"""
+    adl = load("adl.json")
+    if len(adl) < 2:
+        return None
+    for r in adl:  # 上漲家數／全部家數（舊資料列沒有這欄時在這裡補算）
+        tot = r["up"] + r["down"] + (r.get("flat") or 0)
+        r["ratio"] = round(r["up"] / tot * 100, 2) if tot else None
+    b, n = adl[-1], len(adl)
+    ratios = [r["ratio"] for r in adl if r["ratio"] is not None]
+    avg = lambda k: rnd(sum(ratios[-k:]) / k, 2) if len(ratios) >= k else None
+    out = {"date": b["d"], "days": n, "since": adl[0]["d"],
+           "up": b["up"], "down": b["down"], "flat": b.get("flat"),
+           "up_limit": b.get("up_limit"), "down_limit": b.get("down_limit"),
+           "red": b.get("red"), "black": b.get("black"), "net": b["net"],
+           "ratio": b.get("ratio"), "ratio_prev": adl[-2].get("ratio"), "ratio_avg3": avg(3), "ratio_avg5": avg(5),
+           "adl": b["adl"], "adl_chg5d": b["adl"] - adl[-6]["adl"] if n > 5 else None,
+           "adl_chg20d": b["adl"] - adl[-21]["adl"] if n > 20 else None}
+    # 與加權指數比較方向：取最近 20 個交易日（資料不足時用現有天數，至少 5 天）
+    close = {r["d"]: r["c"] for r in load("index_TWII.json")}
+    w = min(20, n - 1)
+    out["window"] = w
+    state, verdict = "unknown", "資料累積中，暫不判讀趨勢"
+    if w >= 5 and b["d"] in close and adl[-1 - w]["d"] in close:
+        di = close[b["d"]] / close[adl[-1 - w]["d"]] - 1
+        da = b["adl"] - adl[-1 - w]["adl"]
+        out["index_chg"] = rnd(di * 100, 2)
+        out["adl_chg"] = da
+        if di > 0 and da < 0:
+            state, verdict = "bearish_div", "負背離：指數上漲但騰落線下滑，漲勢集中在少數權值股"
+        elif di < 0 and da > 0:
+            state, verdict = "bullish_div", "正背離：指數下跌但騰落線走升，多數個股已先止穩"
+        elif di > 0:
+            state, verdict = "confirm_up", "趨勢確認：指數與騰落線同步走高，多數個股參與上漲"
+        else:
+            state, verdict = "confirm_down", "趨勢確認：指數與騰落線同步走低，下跌是全面性的"
+    out["state"], out["verdict"] = state, verdict
+    return out
+
+
+def breadth_text(b):
+    """規則式的騰落指標判讀（AI 未提供時使用）。"""
+    if not b:
+        return ""
+    r = b.get("ratio")
+    lvl = ("幾乎全面上漲" if r >= 85 else "多數個股上漲" if r >= 55 else "漲跌家數相當" if r > 45
+           else "多數個股下跌" if r > 15 else "幾乎全面下跌") if r is not None else ""
+    t = f"【騰落指標】上市上漲 {b['up']:,} 家、下跌 {b['down']:,} 家，上漲比例 {r:.1f}%，{lvl}"
+    if b.get("ratio_avg5") is not None:
+        t += f"；5 日平均 {b['ratio_avg5']:.1f}%" + ("，短線買盤擴散" if b["ratio_avg5"] >= 55 else "，短線賣壓較廣" if b["ratio_avg5"] <= 45 else "")
+    t += "。"
+    if b.get("up_limit") is not None:
+        t += f"漲停 {b['up_limit']} 家、跌停 {b['down_limit']} 家。"
+    if b["state"] != "unknown":
+        t += f"近 {b['window']} 日加權指數 {b['index_chg']:+.1f}%、騰落線 {b['adl_chg']:+,}。{b['verdict']}。"
+    else:
+        t += f"騰落線自 {b['since']} 起累計僅 {b['days']} 日，{b['verdict']}。"
+    return t
+
+
 # ---------- 重點摘要 ----------
 def build_summary(twn_rows, names):
     s = {"generated": dt.datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "indices": {}}
@@ -129,15 +190,9 @@ def build_summary(twn_rows, names):
                          "avg5": rnd(sum(a[-5:]) / 5), "avg20": rnd(sum(a[-20:]) / 20),
                          "vs_avg20": chg(a[-1], sum(a[-20:]) / 20)}
 
-    adl = load("adl.json")
-    if len(adl) >= 2:
-        b, n = adl[-1], len(adl)
-        tot = b["up"] + b["down"] + (b.get("flat") or 0)
-        s["breadth"] = {"date": b["d"], "up": b["up"], "down": b["down"], "flat": b.get("flat"),
-                        "up_limit": b.get("up_limit"), "down_limit": b.get("down_limit"),
-                        "net": b["net"], "up_ratio": rnd(b["up"] / tot * 100, 1) if tot else None,
-                        "adl": b["adl"], "adl_chg5d": b["adl"] - adl[-6]["adl"] if n > 5 else None,
-                        "adl_chg20d": b["adl"] - adl[-21]["adl"] if n > 20 else None}
+    br = build_breadth()
+    if br:
+        s["breadth"] = br
 
     inst = load("institutional.json")
     if inst:
@@ -408,7 +463,7 @@ SYSTEM = """你是台股盤勢分析師，為一位每天早上開盤前與下�
 - 只使用資料中的數字，不要編造資料裡沒有的事件或新聞。
 - 重點是解讀數字之間的關係（例如價漲量縮、外資現貨買超但期貨空單增加、指數跌而融資增），不要只複述數字。
 - 金額單位為億元新台幣，期貨為口，融資為張；mr 為大盤融資維持率(%)，低於 130% 會被追繳，越接近代表斷頭賣壓風險越高。
-- breadth 為上市股票漲跌家數；adl 是騰落指數（每日上漲減下跌家數的累計），只看變動方向。指數與騰落指數方向不一致時值得點出（例如指數漲但下跌家數較多）。
+- breadth 為上市股票漲跌家數；adl 是騰落線（每日上漲減下跌家數的累計），只看變動方向。
 - 語氣中性精簡，前面各段總長 250 字左右。這是資訊整理，不是投資建議，不要給買賣指令。
 
 最後另起一段，以【游庭澔邏輯】開頭，80 至 120 字，模擬財經作者游庭澔的資產配置邏輯會怎麼判讀 JSON 裡的 yu 欄位：
@@ -418,7 +473,16 @@ SYSTEM = """你是台股盤勢分析師，為一位每天早上開盤前與下�
   現金用完才賣短債，再來才是質押或正 2；主力看費半與那斯達克，台股為輔。
 - yu.markets 各市場的 light 與 verdict 是程式依上述規則算好的結論（green 可進場、yellow 買進區但等確認、gray 觀望、red 停止買入），
   請照這個結論解讀並說明是哪些指標支持，不要自行改判；景氣燈號、PMI 等資料裡沒有的指標不要提。
-- 這一段是邏輯模擬，請用「依其邏輯」這類說法，不要寫成他本人的發言。"""
+- 這一段是邏輯模擬，請用「依其邏輯」這類說法，不要寫成他本人的發言。
+
+再另起一段，以【騰落指標】開頭，80 至 120 字，只根據 JSON 的 breadth 欄位解讀市場廣度，給讀者看盤指引：
+- 騰落線（ADL）＝每日上漲家數減下跌家數的累計，衡量有多少個股參與漲跌；絕對數值沒有意義，看方向以及與加權指數的關係。
+- 指數與騰落線同向＝趨勢獲得多數個股確認；指數漲而騰落線跌＝負背離，漲勢靠少數權值股撐盤，留意轉弱；
+  指數跌而騰落線升＝正背離，多數個股已止穩，留意落底。breadth.state 與 verdict 是程式算好的結論，請照它解讀，不要改判。
+- ratio 是上漲家數占全部家數的百分比（ratio_prev 昨日、ratio_avg3／avg5 為 3 日、5 日平均）；
+  red／black 是收盤高於／低於開盤的家數，可看出盤中是開低走高還是開高走低；up_limit／down_limit 為漲停／跌停家數。
+- breadth.days 少於 21 時歷史還在累積，請說明趨勢判讀僅供參考。欄位為 null 的不要提。
+- 說明目前狀態代表什麼、接下來該觀察什麼訊號；不要給買賣指令。"""
 
 
 def ai_comment(s):
@@ -482,11 +546,31 @@ def main():
             keep.append(line)
     body = "\n".join(keep).strip()
     yu_par = yu_par or yu_text(s.get("yu"))
+    # 【騰落指標】同樣獨立成欄位。盤中不呼叫 AI 時，同一資料日沿用先前 AI 寫的內容
+    br, br_par = s.get("breadth"), ""
+    keep = []
+    for line in body.split("\n"):
+        if line.strip().startswith("【騰落指標】"):
+            br_par = line.strip()
+        else:
+            keep.append(line)
+    body = "\n".join(keep).strip()
+    breadth = None
+    if br:
+        old = (load("commentary.json", {}) or {}).get("breadth") or {}
+        if br_par:
+            breadth = {"date": br["date"], "source": source, "text": br_par}
+        elif old.get("date") == br["date"] and old.get("source", "").startswith("Claude"):
+            breadth = old
+        else:
+            breadth = {"date": br["date"], "source": "rule-based", "text": breadth_text(br)}
     now = dt.datetime.now(TW)
     c = {"generated": now.strftime("%Y-%m-%d %H:%M"), "source": source,
          "headline": headline, "body": body}
     if yu_par:
         c["yu"] = yu_par
+    if breadth:
+        c["breadth"] = breadth
     save("commentary.json", c)
     # 歷史紀錄：每天上午/下午各留一筆
     slot = now.strftime("%Y-%m-%d ") + ("AM" if now.hour < 12 else "PM")

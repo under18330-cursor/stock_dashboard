@@ -133,3 +133,15 @@ table.yu tr { cursor: pointer; }
 table.mini.fw td, table.mini.fw th { text-align: center; padding: 5px 4px; }
 table.mini.fw td:first-child, table.mini.fw th:first-child { text-align: left; white-space: nowrap; }
 table.mini.fw th.cur { outline: 2px solid var(--ink2); outline-offset: -2px; border-radius: 4px; }
+/* 騰落線 */
+.adl-ai { background: var(--wash); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.adl-ai p { margin: 4px 0; color: var(--ink2); }
+.adl-ai .lamp.green { background: var(--down); box-shadow: none; } .adl-ai .lamp.red { background: var(--up); }
+.adl-ai details { font-size: 12.5px; color: var(--ink2); margin-top: 6px; }
+.adl-ai summary { cursor: pointer; color: var(--accent); }
+.adl-ai ul { margin: 6px 0 0; padding-left: 18px; } .adl-ai li { margin: 3px 0; } .adl-ai li b { color: var(--ink); }
+table.adl-t th, table.adl-t td { text-align: center !important; }
+table.adl-t td { font-size: 15px; font-weight: 650; }
+table.adl-t thead tr:first-child th { background: var(--wash); }
+.pane-t { font-size: 12px; color: var(--ink2); margin: 8px 0 2px; }
+.chart.adl-a { height: 220px; } .chart.adl-b { height: 130px; } .chart.adl-c { height: 220px; }
