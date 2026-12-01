@@ -133,3 +133,23 @@ table.yu tr { cursor: pointer; }
 table.mini.fw td, table.mini.fw th { text-align: center; padding: 5px 4px; }
 table.mini.fw td:first-child, table.mini.fw th:first-child { text-align: left; white-space: nowrap; }
 table.mini.fw th.cur { outline: 2px solid var(--ink2); outline-offset: -2px; border-radius: 4px; }
+/* 技術分析分頁 */
+:root { --ma60: #0e8f8f; --ma240: #b0457f; }
+@media (prefers-color-scheme: dark) { :root { --ma60: #3fc6c6; --ma240: #e07ab0; } }
+.chart.ta { height: 540px; }
+@media (max-width: 700px) { .chart.ta { height: 420px; } }
+.ta-head { font-size: 15px; font-weight: 600; margin: 2px 0 10px; }
+.ta-zones { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+.ta-zones div { position: absolute; left: 0; background: color-mix(in srgb, var(--c) 16%, transparent);
+  border-top: 1px dashed var(--c); border-bottom: 1px dashed var(--c); }
+.ta-zones span { position: absolute; left: 6px; bottom: 100%; font-size: 11px; color: var(--c); white-space: nowrap; font-weight: 600;
+  text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface); }
+.ta-wide { grid-column: 1 / -1; }
+.ta-list { margin: 4px 0 0; padding-left: 18px; color: var(--ink2); }
+.ta-list li { margin: 5px 0; } .ta-list b { color: var(--ink); }
+.ta-lv { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ta-lv .k { font-weight: 600; font-size: 12.5px; }
+.ta-sc { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-top: 12px; }
+.ta-sc div { background: var(--wash); border-left: 4px solid var(--c); border-radius: 8px; padding: 8px 10px; }
+.ta-sc p { margin: 2px 0 0; color: var(--ink2); font-size: 13px; }
+table.ta-t td, table.ta-t th { text-align: left; }
