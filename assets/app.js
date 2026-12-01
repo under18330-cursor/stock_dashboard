@@ -483,6 +483,72 @@ function fxCard(us, fx) {
   });
 }
 
+/* ---------- 市場廣度：騰落指數 ---------- */
+function adlCard(adl, twDaily) {
+  const el = $('#adl');
+  if (!el) return;
+  if (!adl?.length) { el.previousElementSibling?.remove(); el.parentElement.remove(); return; }
+  const last = adl[adl.length - 1], n = adl.length;
+  const back = (k) => n > k ? last.adl - adl[n - 1 - k].adl : null;
+  const tw = new Map((twDaily || []).map((r) => [r.d, r.c]));
+  const idxRows = adl.filter((r) => tw.has(r.d)).map((r) => ({ time: r.d, value: tw.get(r.d) }));
+  // 近 20 日指數與騰落指數方向是否背離
+  let hint = '';
+  if (n > 20 && tw.has(last.d) && tw.has(adl[n - 21].d)) {
+    const di = tw.get(last.d) - tw.get(adl[n - 21].d), da = back(20);
+    hint = di > 0 && da < 0 ? '近 20 日指數漲、騰落指數跌：漲勢集中在少數權值股' :
+      di < 0 && da > 0 ? '近 20 日指數跌、騰落指數升：多數個股已先止穩' :
+      di > 0 ? '近 20 日指數與騰落指數同步走高' : '近 20 日指數與騰落指數同步走低';
+  }
+  const total = last.up + last.down + (last.flat || 0);
+  el.innerHTML = `
+    <div class="card-head"><h2>騰落指數 ADL（上市股票漲跌家數）</h2><span class="tag">資料日 ${last.d.replaceAll('-', '/')}</span></div>
+    <div class="tiles">
+      ${tile('上漲家數', fmt(last.up), '家', last.up_limit != null ? `漲停 ${fmt(last.up_limit)} 家` : '', 'up')}
+      ${tile('下跌家數', fmt(last.down), '家', last.down_limit != null ? `跌停 ${fmt(last.down_limit)} 家` : '', 'down')}
+      ${tile('持平', fmt(last.flat), '家', total ? `上漲占比 ${fmt(last.up / total * 100, 0)}%` : '')}
+      ${tile('當日漲跌家數差', sgn(last.net), '家', '', cls(last.net))}
+      ${tile('騰落指數', fmt(last.adl), '', `5日 ${sgn(back(5))}／20日 ${sgn(back(20))}`)}</div>
+    ${hint ? `<p class="note" style="margin:0 0 8px;font-size:12.5px;color:var(--ink2)">${hint}</p>` : ''}
+    <div class="tabs"></div>
+    <div class="legend"></div>
+    <div class="chart"></div>
+    <p class="note">騰落指數＝每日（上漲家數 − 下跌家數）的累計，自 ${adl[0].d.replaceAll('-', '/')} 起算，看的是走勢方向而非絕對數值。指數創高但騰落指數沒跟上，代表上漲家數變少、漲勢集中；指數破底但騰落指數未破底，代表多數個股賣壓已減輕。範圍為上市股票（不含 ETF、權證），來源：臺灣證券交易所每日收盤行情。</p>`;
+  const legend = $('.legend', el);
+  let chart;
+  function draw(i) {
+    if (chart) { charts.splice(charts.indexOf(chart), 1); chart.remove(); }
+    chart = makeChart($('.chart', el));
+    const pf = { type: 'custom', minMove: 1, formatter: (x) => fmt(x, 0) };
+    let a, b, def;
+    if (i === 0) {  // 騰落指數（右軸）對照加權指數（左軸）
+      chart.applyOptions({ leftPriceScale: { visible: true, borderColor: css('--axis') } });
+      b = chart.addLineSeries({ priceScaleId: 'left', color: css('--muted'), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, priceFormat: pf });
+      b.setData(idxRows);
+      a = chart.addLineSeries({ color: css('--accent'), lineWidth: 2, priceLineVisible: false, priceFormat: pf });
+      a.setData(pick(adl, (r) => r.adl));
+      const sw = (v) => `<i class="sw" style="background:var(${v})"></i>`;
+      const show = (t, va, vb) => { legend.innerHTML = `<b>${dateOf(t)}</b>　${sw('--accent')}騰落指數 <b>${fmt(va)}</b>　${sw('--muted')}加權指數（左軸） <b>${fmt(vb, 0)}</b>`; };
+      def = () => show(last.d, last.adl, tw.get(last.d));
+      chart.subscribeCrosshairMove((p) => {
+        const x = p.time && p.seriesData.get(a);
+        if (!x) return def();
+        show(p.time, x.value, p.seriesData.get(b)?.value);
+      });
+    } else {
+      a = chart.addHistogramSeries({ priceLineVisible: false, priceFormat: pf });
+      a.setData(pick(adl, (r) => r.net).map((r) => ({ ...r, color: r.value >= 0 ? css('--up') : css('--down') })));
+      const show = (t, v) => { legend.innerHTML = `<b>${dateOf(t)}</b>　上漲 − 下跌家數 <b class="${cls(v)}">${sgn(v)}</b> 家`; };
+      def = () => show(last.d, last.net);
+      chart.subscribeCrosshairMove((p) => { const x = p.time && p.seriesData.get(a); if (!x) return def(); show(p.time, x.value); });
+    }
+    showLast(chart, 250, adl.length);
+    def();
+  }
+  tabs($('.tabs', el), ['騰落指數 × 加權指數', '每日漲跌家數差'], draw);
+  draw(0);
+}
+
 /* ---------- AI 短評 ---------- */
 function aiCard(c) {
   if (!c) return;
@@ -619,6 +685,7 @@ function yuCard(ev, alloc, wk, twDaily) {
   futCard(sum, fut);
   marginCard(sum, mar);
   turnoverCard(sum, to);
+  load('adl.json').then((adl) => adlCard(adl, idx[0]));
   Promise.all(['us_liquidity.json', 'fedwatch.json', 'us_summary.json', 'fx.json'].map(load)).then(([liq, fw, us, fx]) => { usLiqCard(us, liq); fedwatchCard(fw); fxCard(us, fx); });
   // 深淺色切換時重新整理（顏色取自 CSS 變數）
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());

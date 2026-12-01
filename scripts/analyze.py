@@ -129,6 +129,16 @@ def build_summary(twn_rows, names):
                          "avg5": rnd(sum(a[-5:]) / 5), "avg20": rnd(sum(a[-20:]) / 20),
                          "vs_avg20": chg(a[-1], sum(a[-20:]) / 20)}
 
+    adl = load("adl.json")
+    if len(adl) >= 2:
+        b, n = adl[-1], len(adl)
+        tot = b["up"] + b["down"] + (b.get("flat") or 0)
+        s["breadth"] = {"date": b["d"], "up": b["up"], "down": b["down"], "flat": b.get("flat"),
+                        "up_limit": b.get("up_limit"), "down_limit": b.get("down_limit"),
+                        "net": b["net"], "up_ratio": rnd(b["up"] / tot * 100, 1) if tot else None,
+                        "adl": b["adl"], "adl_chg5d": b["adl"] - adl[-6]["adl"] if n > 5 else None,
+                        "adl_chg20d": b["adl"] - adl[-21]["adl"] if n > 20 else None}
+
     inst = load("institutional.json")
     if inst:
         last = inst[-1]
@@ -398,6 +408,7 @@ SYSTEM = """你是台股盤勢分析師，為一位每天早上開盤前與下�
 - 只使用資料中的數字，不要編造資料裡沒有的事件或新聞。
 - 重點是解讀數字之間的關係（例如價漲量縮、外資現貨買超但期貨空單增加、指數跌而融資增），不要只複述數字。
 - 金額單位為億元新台幣，期貨為口，融資為張；mr 為大盤融資維持率(%)，低於 130% 會被追繳，越接近代表斷頭賣壓風險越高。
+- breadth 為上市股票漲跌家數；adl 是騰落指數（每日上漲減下跌家數的累計），只看變動方向。指數與騰落指數方向不一致時值得點出（例如指數漲但下跌家數較多）。
 - 語氣中性精簡，前面各段總長 250 字左右。這是資訊整理，不是投資建議，不要給買賣指令。
 
 最後另起一段，以【游庭澔邏輯】開頭，80 至 120 字，模擬財經作者游庭澔的資產配置邏輯會怎麼判讀 JSON 裡的 yu 欄位：

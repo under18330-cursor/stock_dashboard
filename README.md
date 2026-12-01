@@ -13,6 +13,7 @@
 | 市場情緒 | 台股恐懼貪婪指數（自編）＋ VIXTWN；CNN Fear & Greed | 期交所、CNN |
 | 法人籌碼 | 三大法人買賣超、外資近 10 日合計；外資台指期淨未平倉 | 證交所 / FinMind、期交所 |
 | 融資與量能 | 上市、上櫃融資買賣張數／增減／餘額、融資維持率；上市成交金額 | 證交所 / FinMind、櫃買中心、凱基證券（MoneyDJ） |
+| 市場廣度 | 騰落指數 ADL（上市股票每日上漲減下跌家數的累計）對照加權指數、每日漲跌家數差、漲跌停家數 | 證交所每日收盤行情 |
 
 後台頁 `admin.html` 可瀏覽每個資料集全部歷史並下載 CSV。
 
@@ -53,7 +54,7 @@ python -m http.server 8000           # 開 http://localhost:8000
 
 每個檔案是以日期 `d` 為鍵的 JSON 陣列，每次更新只新增或覆寫同日期，歷史不會刪除。
 
-`index_*.json` 日 K（加權指數的 `v` 為證交所上市成交金額，億元；其餘指數為 Yahoo 成交量）｜`intraday.json` 5 分／60 分 K｜`institutional.json` 三大法人（億元）｜`futures_oi.json` 台指期未平倉（口）｜`margin.json` 融資（張／億元）｜`turnover.json` 成交金額｜`vixtwn.json`｜`pcr.json`｜`cnn_fear_greed.json`｜`twn_fear.json`｜`commentary_log.json` 短評紀錄
+`index_*.json` 日 K（加權指數的 `v` 為證交所上市成交金額，億元；其餘指數為 Yahoo 成交量）｜`intraday.json` 5 分／60 分 K｜`institutional.json` 三大法人（億元）｜`futures_oi.json` 台指期未平倉（口）｜`margin.json` 融資（張／億元）｜`turnover.json` 成交金額｜`adl.json` 上市漲跌家數與騰落指數｜`vixtwn.json`｜`pcr.json`｜`cnn_fear_greed.json`｜`twn_fear.json`｜`commentary_log.json` 短評紀錄
 
 ## 游庭澔週誌進出整理（`data/yu/`）
 
