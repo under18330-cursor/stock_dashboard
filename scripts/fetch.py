@@ -14,6 +14,7 @@ import csv
 import datetime as dt
 import io
 import json
+import re
 import os
 import sys
 import time
@@ -566,6 +567,110 @@ def fetch_maintenance(dates):
     log(f"  融資維持率: +{len(rows)} (total rows {len(out)})")
 
 
+# ---------- 騰落指數（上市漲跌家數） ----------
+ADL_PER_RUN = 8  # 每次例行更新最多補抓幾個交易日（證交所限流；歷史由新到舊逐次補齊）
+
+
+def _count(x):
+    """'5,241(288)' -> (5241, 288)；'1,234' -> (1234, None)。"""
+    m = re.match(r"\s*([\d,]+)\s*(?:\(([\d,]+)\))?", str(x))
+    if not m:
+        return None, None
+    return int(m.group(1).replace(",", "")), (int(m.group(2).replace(",", "")) if m.group(2) else None)
+
+
+def _counts(tables):
+    """從 MI_INDEX 的表格中取「漲跌證券數合計」的股票欄。"""
+    for t in tables or []:
+        fields = t.get("fields") or []
+        if "漲跌證券數" not in (t.get("title") or "") or not t.get("data"):
+            continue
+        col = fields.index("股票") if "股票" in fields else len(fields) - 1
+        row = {}
+        for r in t["data"]:
+            n, lim = _count(r[col])
+            if r[0].startswith("上漲"):
+                row["up"], row["up_limit"] = n, lim
+            elif r[0].startswith("下跌"):
+                row["down"], row["down_limit"] = n, lim
+            elif r[0].startswith("持平"):
+                row["flat"] = n
+        if row.get("up") is not None and row.get("down") is not None:
+            return row
+    return None
+
+
+def _candles(tables):
+    """由個股每日收盤行情數紅 K（收 > 開）與黑 K（收 < 開）家數；只算一般股票（4 碼、非 0 開頭）。"""
+    for t in tables or []:
+        f = t.get("fields") or []
+        if "每日收盤行情" not in (t.get("title") or "") or "開盤價" not in f or "收盤價" not in f:
+            continue
+        io, ic = f.index("開盤價"), f.index("收盤價")
+        red = black = 0
+        for r in t.get("data") or []:
+            code = str(r[0]).strip()
+            if len(code) != 4 or not code.isdigit() or code[0] == "0":
+                continue
+            o, c = num(r[io]), num(r[ic])
+            if o is None or c is None:
+                continue
+            red += c > o
+            black += c < o
+        if red + black > 100:
+            return {"red": red, "black": black}
+    return {}
+
+
+def twse_breadth(d):
+    """證交所每日收盤行情：漲跌家數（官方統計）＋紅 K／黑 K 家數（由個股行情計算）。"""
+    h = {**TWSE_H, "Referer": "https://www.twse.com.tw/zh/trading/historical/mi-index.html"}
+    url = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?response=json&date=" + d.replace("-", "")
+    j = http_json(url + "&type=ALLBUT0999", headers=h)
+    if j.get("stat") != "OK":
+        return None
+    row = _counts(j.get("tables"))
+    extra = _candles(j.get("tables"))
+    if row is None:  # 個股行情的回應若不含統計表，再單獨查大盤統計
+        time.sleep(TWSE_PAUSE)
+        j = http_json(url + "&type=MS", headers=h)
+        row = _counts(j.get("tables")) if j.get("stat") == "OK" else None
+    return {"d": d, **row, **extra} if row else None
+
+
+def fetch_breadth(backfill):
+    """上市股票每日漲跌家數；騰落指數 ADL = 每日（上漲−下跌）家數的累計。"""
+    cur = {r["d"]: r for r in load("adl.json")}
+    days = [r["d"] for r in load("index_TWII.json")][-250:]
+    today = dt.datetime.now(TW).date().isoformat()
+    # 沒抓過的日期優先，其次是還沒有紅 K／黑 K 家數的日期；都由新到舊
+    todo = ([d for d in reversed(days) if d not in cur] +
+            [d for d in reversed(days) if d in cur and "red" not in cur[d]])[:60 if backfill else ADL_PER_RUN]
+    rows = []
+    for d in todo:
+        try:
+            r = twse_breadth(d)
+        except RuntimeError as e:
+            log(f"  skip {d}: {e}")
+            break  # 被限流就先停，下次再補
+        finally:
+            time.sleep(TWSE_PAUSE)
+        if r:
+            rows.append(r)
+        elif d != today:
+            log(f"  {d}: 無漲跌家數資料")
+    out = merge_rows("adl.json", rows)
+    acc = 0
+    for r in out:  # 累計值每次由最早一筆重算（補進更早的日期後基準會跟著往前）
+        tot = r["up"] + r["down"] + (r.get("flat") or 0)
+        r["net"] = r["up"] - r["down"]
+        r["ratio"] = round(r["up"] / tot * 100, 2) if tot else None  # 上漲家數／全部家數
+        acc += r["net"]
+        r["adl"] = acc
+    save("adl.json", out)
+    log(f"  騰落指數: +{len(rows)} total {len(out)}，紅黑K {sum(1 for r in out if 'red' in r)} 日")
+
+
 def apply_twse_volume():
     """加權指數日 K 的 v 改成證交所上市成交金額（億元）；證交所尚未公布的日期留空。"""
     amt = {r["d"]: r["amt"] for r in load("turnover.json")}
@@ -582,7 +687,7 @@ def apply_twse_volume():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--backfill", action="store_true", help="回補過去一年")
-    ap.add_argument("--only", default="", help="逗號分隔: indices,cnn,vix,vixus,pcr,futures,turnover,inst,margin,mr")
+    ap.add_argument("--only", default="", help="逗號分隔: indices,cnn,vix,vixus,pcr,futures,turnover,inst,adl,margin,mr")
     a = ap.parse_args()
     only = set(filter(None, a.only.split(",")))
     want = lambda k: not only or k in only
@@ -619,6 +724,7 @@ def main():
             errors.append(f"twii_volume: {e}")
             log(f"  !! twii_volume failed: {e}")
     run("inst", fetch_institutional, dates)
+    run("adl", fetch_breadth, a.backfill)
     run("margin", fetch_margin, dates)
     run("mr", fetch_maintenance, dates)
 

@@ -17,6 +17,7 @@ const SETS = [
   ['期貨未平倉', 'futures_oi.json', { d: '日期', f_net: '外資淨額(口)', f_long: '外資多單', f_short: '外資空單', f_trade_net: '外資當日交易淨額', t_net: '投信淨額', d_net: '自營淨額' }],
   ['融資', 'margin.json', { d: '日期', tse_buy: '上市買進(張)', tse_sell: '上市賣出', tse_redeem: '上市現償', tse_bal: '上市餘額(張)', tse_amt: '上市金額(億)', otc_buy: '上櫃買進(張)', otc_sell: '上櫃賣出', otc_redeem: '上櫃現償', otc_bal: '上櫃餘額(張)', otc_amt: '上櫃金額(億)', tse_mr: '上市維持率(%)', otc_mr: '上櫃維持率(%)' }],
   ['成交金額', 'turnover.json', { d: '日期', amt: '成交金額(億)', shares: '成交股數(億股)' }],
+  ['騰落指數', 'adl.json', { d: '日期', up: '上漲家數', down: '下跌家數', flat: '持平', up_limit: '漲停', down_limit: '跌停', red: '紅K', black: '黑K', ratio: '上漲比例(%)', net: '淨上漲家數', adl: '騰落線' }],
   ['台股恐懼貪婪', 'twn_fear.json', { d: '日期', score: '指數', rating: '評等', momentum: '動能', vix: '波動率', pcr: 'P/C比', fut: '外資期貨', spot10: '外資現貨10日', margin: '融資變化' }],
   ['CNN恐懼貪婪', 'cnn_fear_greed.json', { d: '日期', score: '指數', rating: '評等' }],
   ['VIX', [
@@ -33,6 +34,7 @@ const SETS = [
   ['美國資金水池', 'us_liquidity.json', { d: '日期', net: '淨流動性', walcl: 'Fed總資產', tga: 'TGA', rrp: 'ON RRP', res: '準備金', mmf: '貨幣基金(月)', sofr: 'SOFR', iorb: 'IORB', sofr99: 'SOFR 99%', spread: 'SOFR-IORB(bp)', srp: '常備回購' }],
   ['匯率', 'fx.json', { d: '日期', dxy: '美元指數', usdtwd: 'USD/TWD', usdjpy: 'USD/JPY' }],
   ['利率預期紀錄', 'fedwatch_log.json', { d: '日期', next: '下次會議', hike: '升息機率', hold: '持平機率', cut: '降息機率', last: '最遠會議', last_implied: '隱含利率', moves_bp: '累計變動(bp)' }],
+  ['燈號紀錄', 'lamp_log.json', { d: '日期', twii: '加權收盤', tw: '台股燈號', tw_stage: '台股階段', tw_j: '台股週J', tw_dd: '台股自高點(%)', sox: '費半燈號', sox_stage: '費半階段', sox_j: '費半週J', sox_dd: '費半自高點(%)', cnn: 'CNN', vix: '美股VIX燈號', vix_v: '美股VIX', adl: '騰落燈號', adl_rule: '騰落研判條', adl_note: '騰落判讀', src: '來源' }],
   ['AI短評', 'commentary_log.json', { d: '時段', source: '來源', headline: '總結', body: '內容' }],
 ];
 // 已併入其他分頁、不再更新的舊分頁；執行 removeOldTabs 可一次刪除
