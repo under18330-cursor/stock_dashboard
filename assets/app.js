@@ -595,8 +595,134 @@ function yuCard(ev, alloc, wk, twDaily) {
   paint(); def();
 }
 
+/* ---------- 技術分析分頁：K 線 + 型態畫線 + 文字 ---------- */
+const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+function taCard(ta, daily, to) {
+  const el = $('#ta'), txt = $('#ta-text');
+  if (!ta || !daily?.length) { el.innerHTML = '<p class="note">尚無技術分析資料</p>'; return; }
+  const COL = { bear: '--down', bull: '--up', sup: '--accent', res: '--ma10', fib: '--ma20', neutral: '--ink2' };
+  const MAS = [[20, '月線', '--ma20'], [60, '季線', '--ma60'], [240, '年線', '--ma240']];
+  const on = Object.fromEntries(ta.groups.map((g) => [g.k, g.on !== false]));
+  on.ma = true; on.vol = true;
+  const last = daily[daily.length - 1], prev = daily[daily.length - 2];
+  const diff = last.c - prev.c, pct = diff / prev.c * 100;
+  const bars = daily.map((r) => ({ time: r.d, open: r.o, high: r.h, low: r.l, close: r.c }));
+  const amt = Object.fromEntries((to || []).map((r) => [r.d, r.amt]));
+  const sma = (n) => { const out = []; let t = 0;
+    bars.forEach((b, i) => { t += b.close; if (i >= n) t -= bars[i - n].close; if (i >= n - 1) out.push({ time: b.time, value: t / n }); });
+    return out; };
+  const ma = MAS.map(([n]) => sma(n));
+  const sw = (v) => `<i class="sw" style="background:var(${v})"></i>`;
+  el.innerHTML = `
+    <div class="card-head">
+      <div><h2>台股加權指數</h2>
+        <div class="price"><span class="v">${fmt(last.c, 2)}</span>
+          <span class="${cls(diff)}">${diff > 0 ? '▲' : diff < 0 ? '▼' : ''} ${fmt(Math.abs(diff), 2)}（${sgn(pct, 2)}%）</span>
+          <span class="tag">${last.d.replaceAll('-', '/')}</span></div></div>
+      <div class="tabs range"></div>
+    </div>
+    <p class="headline ta-head">${md(ta.headline)}</p>
+    <div class="tabs toggles">
+      ${ta.groups.map((g) => `<button type="button" data-k="${esc(g.k)}" aria-pressed="${on[g.k]}">${esc(g.name)}</button>`).join('')}
+      <button type="button" data-k="ma" aria-pressed="true">均線</button>
+      <button type="button" data-k="vol" aria-pressed="true">成交值</button>
+    </div>
+    <div class="legend"></div>
+    <div class="chart ta"><div class="ta-zones"></div></div>
+    <div class="yu-key">
+      <span>${sw('--down')}空方型態（頭部）</span><span>${sw('--up')}多方型態（雙底）</span><span>${sw('--ink2')}下跌三段</span>
+      <span>${sw('--ma10')}壓力</span><span>${sw('--accent')}支撐</span>
+      ${MAS.map(([, name, v]) => `<span>${sw(v)}${name}</span>`).join('')}
+    </div>
+    <p class="note">分析基準：${esc(ta.asof)}（${esc(ta.basis)}）。圖可拖曳縮放；上方按鈕可開關各組畫線。</p>`;
+  const host = $('.chart', el), zbox = $('.ta-zones', el), legend = $('.legend', el);
+  const SPAN = [70, 130, 250];
+  let chart, raf, span = 0;
+
+  function draw(keep) {
+    const range = keep && chart ? chart.timeScale().getVisibleLogicalRange() : null;
+    cancelAnimationFrame(raf);
+    if (chart) { charts.splice(charts.indexOf(chart), 1); chart.remove(); }
+    chart = makeChart(host);
+    chart.timeScale().applyOptions({ rightOffset: 6 });
+    const series = chart.addCandlestickSeries(candleOpts());
+    series.priceScale().applyOptions({ scaleMargins: { top: 0.07, bottom: on.vol ? 0.24 : 0.05 } });
+    series.setData(bars);
+    const shown = ta.draw.filter((d) => on[d.g]);
+    const color = (d) => css(COL[d.color] || '--ink2');
+    if (on.vol) {
+      const v = chart.addHistogramSeries({ priceScaleId: 'vol', priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'volume' } });
+      v.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+      v.setData(bars.filter((b) => amt[b.time] != null).map((b) => ({ time: b.time, value: amt[b.time],
+        color: (b.close >= b.open ? css('--up') : css('--down')) + '88' })));
+    }
+    if (on.ma) MAS.forEach(([, , v], i) => chart.addLineSeries({ color: css(v), lineWidth: 1, priceLineVisible: false,
+      lastValueVisible: false, crosshairMarkerVisible: false }).setData(ma[i]));
+    shown.filter((d) => d.type === 'seg').forEach((d) => chart.addLineSeries({ color: color(d), lineWidth: d.w || 2,
+      lineStyle: d.dash ? 2 : 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
+      .setData(d.pts.map(([time, value]) => ({ time, value }))));
+    shown.filter((d) => d.type === 'level').forEach((d) => series.createPriceLine({ price: d.price, color: color(d),
+      lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: host.clientWidth < 600 ? '' : d.title || '' }));  // 窄螢幕不放文字標籤，避免蓋住 K 線
+    series.setMarkers(shown.filter((d) => d.type === 'mark').sort((a, b) => a.d < b.d ? -1 : 1).map((d) => ({ time: d.d,
+      position: d.pos === 'below' ? 'belowBar' : 'aboveBar', shape: d.pos === 'below' ? 'arrowUp' : 'arrowDown',
+      color: color(d), text: d.text })));
+    // 區間帶（壓力帶、缺口）：疊一層 DOM，跟著價格座標走
+    const zones = shown.filter((d) => d.type === 'zone');
+    zbox.innerHTML = zones.map((z) => `<div style="--c:${color(z)}"><span>${esc(z.title)}</span></div>`).join('');
+    const place = () => {
+      const w = chart.priceScale('right').width();
+      zones.forEach((z, i) => {
+        const a = series.priceToCoordinate(z.hi), b = series.priceToCoordinate(z.lo), n = zbox.children[i];
+        if (a == null || b == null) { n.style.display = 'none'; return; }
+        n.style.display = ''; n.style.top = a + 'px'; n.style.height = Math.max(3, b - a) + 'px'; n.style.right = w + 'px';
+      });
+      raf = requestAnimationFrame(place);
+    };
+    if (zones.length) place();
+    const idx = Object.fromEntries(bars.map((b, i) => [b.time, i]));
+    const show = (t) => {
+      const i = idx[t] ?? bars.length - 1, b = bars[i], p = bars[i - 1];
+      const ch = p ? (b.close / p.close - 1) * 100 : 0;
+      const m = MAS.map(([n, name, v], k) => { const r = ma[k][i - n + 1]; return r ? `${sw(v)}${name} <b>${fmt(r.value)}</b>` : ''; }).join('　');
+      legend.innerHTML = `${dateOf(b.time)}　開 <b>${fmt(b.open)}</b>　高 <b>${fmt(b.high)}</b>　低 <b>${fmt(b.low)}</b>　收 <b>${fmt(b.close)}</b>` +
+        `　<span class="${cls(ch)}">${sgn(ch, 2)}%</span>　成交值 <b>${amt[b.time] != null ? fmt(amt[b.time]) + ' 億' : '—'}</b>　${m}`;
+    };
+    chart.subscribeCrosshairMove((p) => show(p.time));
+    show();
+    if (range) chart.timeScale().setVisibleLogicalRange(range); else showLast(chart, SPAN[span], bars.length + 4);
+  }
+  tabs($('.range', el), ['3 個月', '6 個月', '1 年'], (i) => { span = i; draw(false); });
+  $('.toggles', el).addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    on[b.dataset.k] = !on[b.dataset.k]; b.setAttribute('aria-pressed', on[b.dataset.k]); draw(true);
+  });
+  draw(false);
+
+  const lv = ta.levels || {};
+  const list = (arr) => `<ul class="ta-list">${(arr || []).map((s) => `<li>${md(s)}</li>`).join('')}</ul>`;
+  txt.innerHTML = `
+    <div class="card ta-wide"><div class="card-head"><h2>關鍵價位與劇本</h2></div>
+      <div class="ta-lv">
+        <div><div class="k"><i class="sw" style="background:var(--ma10)"></i>壓力（由近到遠）</div>${list(lv.resistance)}</div>
+        <div><div class="k"><i class="sw" style="background:var(--accent)"></i>支撐（由近到遠）</div>${list(lv.support)}</div>
+      </div>
+      <div class="ta-sc">${(ta.scenarios || []).map((s) => `<div style="--c:var(${COL[s.color] || '--ink2'})"><b>${esc(s.k)}</b><p>${md(s.t)}</p></div>`).join('')}</div>
+    </div>` +
+    ta.sections.map((s) => `<div class="card"><div class="card-head"><h2>${esc(s.h)}</h2></div>` +
+      (s.rows ? `<div class="xscroll"><table class="mini ta-t"><thead><tr>${s.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
+        s.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>' : '') +
+      list(s.items) + '</div>').join('');
+}
+
 /* ---------- main ---------- */
 (async function main() {
+  if (document.body.dataset.page === 'ta') {  // 分頁：大盤技術分析
+    const [meta, ta, tw, to] = await Promise.all(['meta.json', 'ta.json', 'index_TWII.json', 'turnover.json'].map(load));
+    $('#updated').textContent = (ta ? `分析基準：${ta.asof}` : '') + (meta ? `　指數更新：${meta.updated}（台北時間）` : '');
+    taCard(ta, tw, to);
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
+    return;
+  }
   if (document.body.dataset.page === 'yu') {  // 分頁：游庭澔近 3 年進出圖
     const [meta, ev, al, wk, tw] = await Promise.all(['meta.json', 'yu/events.json', 'yu/allocation.json', 'yu/twii_weekly.json', 'index_TWII.json'].map(load));
     $('#updated').textContent = meta ? `指數更新：${meta.updated}（台北時間）` : '';
