@@ -34,6 +34,7 @@ const SETS = [
   ['美國資金水池', 'us_liquidity.json', { d: '日期', net: '淨流動性', walcl: 'Fed總資產', tga: 'TGA', rrp: 'ON RRP', res: '準備金', mmf: '貨幣基金(月)', sofr: 'SOFR', iorb: 'IORB', sofr99: 'SOFR 99%', spread: 'SOFR-IORB(bp)', srp: '常備回購' }],
   ['匯率', 'fx.json', { d: '日期', dxy: '美元指數', usdtwd: 'USD/TWD', usdjpy: 'USD/JPY' }],
   ['利率預期紀錄', 'fedwatch_log.json', { d: '日期', next: '下次會議', hike: '升息機率', hold: '持平機率', cut: '降息機率', last: '最遠會議', last_implied: '隱含利率', moves_bp: '累計變動(bp)' }],
+  ['燈號紀錄', 'lamp_log.json', { d: '日期', twii: '加權收盤', yu: '游庭澔燈號', yu_stage: '游庭澔階段', tw: '台股燈號', tw_stage: '台股階段', tw_j: '台股週J', tw_dd: '台股自高點(%)', sox: '費半燈號', sox_stage: '費半階段', sox_j: '費半週J', sox_dd: '費半自高點(%)', cnn: 'CNN', adl: '騰落燈號', adl_rule: '騰落研判條', adl_note: '騰落判讀', src: '來源' }],
   ['AI短評', 'commentary_log.json', { d: '時段', source: '來源', headline: '總結', body: '內容' }],
 ];
 // 已併入其他分頁、不再更新的舊分頁；執行 removeOldTabs 可一次刪除

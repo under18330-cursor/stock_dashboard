@@ -578,6 +578,74 @@ function adlCard(adl, twDaily, sum, com) {
   range(0); show(last.d);
 }
 
+/* ---------- 每日燈號紀錄 ---------- */
+function lampLogCard(rows) {
+  const el = $('#lamps');
+  if (!el) return;
+  if (!rows?.length) { el.previousElementSibling?.remove(); el.remove(); return; }
+  const STAGE = { green: '可進場', wait: '買進區等確認', watch: '觀望', red: '停止買入' };
+  const TRACKS = [['yu', '游庭澔・整體'], ['tw', '游庭澔・台股'], ['sox', '游庭澔・費半'], ['adl', '騰落指標']];
+  const col = { green: css('--yu-buy'), orange: css('--yu-wait'), red: css('--yu-sell') };
+  const last = rows[rows.length - 1];
+  const count = (k, v) => rows.filter((r) => r[k] === v).length;
+  el.innerHTML = `
+    <div class="card-head"><h2>每日燈號紀錄</h2><span class="tag">${rows[0].d.replaceAll('-', '/')} – ${last.d.replaceAll('-', '/')}・${rows.length} 個交易日</span></div>
+    <div class="tiles">${TRACKS.map(([k, n]) => tile(n, `<i class="lamp ${lampOf(last[k])}" style="margin-right:6px"></i>${last[k] ? LAMP_ZH[lampOf(last[k])].slice(0, 2) : '—'}`, '',
+      `綠 ${count(k, 'green')} 日／紅 ${count(k, 'red')} 日`)).join('')}</div>
+    <div class="card-head" style="margin:6px 0 0"><div class="legend"></div><div class="tabs range"></div></div>
+    <div class="pane-t">加權指數</div><div class="chart lamp-a"></div>
+    <div class="lamp-strip"><div class="names">${TRACKS.map(([, n]) => `<span>${n}</span>`).join('')}</div><div class="chart lamp-b"></div></div>
+    <div class="yu-filters" style="margin-top:10px"><label><input type="radio" name="lampf" value="" checked>全部</label>
+      <label><input type="radio" name="lampf" value="green"><i class="lamp green"></i>只看有綠燈的日子</label>
+      <label><input type="radio" name="lampf" value="red"><i class="lamp red"></i>只看有紅燈的日子</label></div>
+    <div class="yu-scroll" style="max-height:420px"><table class="yu lamps"><thead><tr><th>日期</th><th>加權收盤</th><th>游庭澔・整體</th><th>台股（週J／自高點）</th><th>費半（週J／自高點）</th><th>CNN</th><th>騰落指標</th><th>來源</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">燈號：綠＝可進場訊號、橙＝注意（多空不明）、紅＝賣出訊號；灰色空白＝當時沒有資料。「當日」是每次更新當下寫入、之後不再更動的紀錄；「回推」是用現有歷史資料套用目前規則重算的結果，規則調整或歷史資料補齊後會跟著變，不代表當時實際看到的燈號。騰落指標的回推要等漲跌家數歷史補齊。非投資建議。</p>`;
+  const legend = $('.legend', el), tb = $('tbody', el);
+  const mk = (sel, time) => {
+    const c = makeChart($(sel, el));
+    c.applyOptions({ timeScale: { visible: time, borderColor: css('--axis') }, rightPriceScale: { minimumWidth: 72, borderColor: css('--axis') } });
+    return c;
+  };
+  const cA = mk('.lamp-a', false), cB = mk('.lamp-b', true);
+  const sA = cA.addAreaSeries({ lineColor: css('--ink2'), topColor: css('--wash'), bottomColor: 'transparent', lineWidth: 2, priceLineVisible: false,
+    priceFormat: { type: 'custom', minMove: 1, formatter: (x) => fmt(x, 0) } });
+  sA.setData(rows.map((r) => ({ time: r.d, value: r.twii })));
+  cB.applyOptions({ rightPriceScale: { visible: true, minimumWidth: 72, borderColor: css('--axis'), ticksVisible: false }, grid: { horzLines: { visible: false } }, crosshair: { horzLine: { visible: false } } });
+  cB.addLineSeries({ color: 'transparent', priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+    priceFormat: { type: 'custom', minMove: 1, formatter: () => '' } }).setData(rows.map((r) => ({ time: r.d, value: 0 })));  // 佔住右側座標寬度，讓兩張圖對齊
+  TRACKS.forEach(([k], i) => {
+    const h = cB.addHistogramSeries({ priceScaleId: 'row' + i, priceLineVisible: false, lastValueVisible: false, base: 0 });
+    cB.priceScale('row' + i).applyOptions({ scaleMargins: { top: i * 0.25 + 0.03, bottom: (3 - i) * 0.25 + 0.03 } });
+    h.setData(rows.map((r) => ({ time: r.d, value: 1, color: col[r[k]] || css('--wash') })));
+  });
+  let lock = false;
+  [cA, cB].forEach((c) => c.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+    if (lock || !r) return;
+    lock = true; (c === cA ? cB : cA).timeScale().setVisibleLogicalRange(r); lock = false;
+  }));
+  const by = new Map(rows.map((r) => [r.d, r]));
+  const tkey = (t) => typeof t === 'string' ? t : `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
+  const dot = (v) => `<i class="lamp ${v ? lampOf(v) : ''}" style="width:9px;height:9px;box-shadow:none;margin:0 3px 0 8px"></i>`;
+  const show = (d) => {
+    const r = by.get(d) || last;
+    legend.innerHTML = `<b>${r.d.replaceAll('-', '/')}</b>　加權 <b>${fmt(r.twii)}</b>` + TRACKS.map(([k, n]) => `${dot(r[k])}${n.replace('游庭澔・', '')}`).join('');
+  };
+  [cA, cB].forEach((c) => c.subscribeCrosshairMove((p) => show(p.time ? tkey(p.time) : last.d)));
+  const range = (i) => [cA, cB].forEach((c) => showLast(c, [60, 125, 250][i], rows.length));
+  tabs($('.tabs.range', el), ['3個月', '6個月', '1年'], range, 1);
+  const cell = (v, t) => v ? `<i class="lamp ${lampOf(v)}" style="width:10px;height:10px;box-shadow:none;margin-right:6px"></i>${t}` : '—';
+  const mkt = (r, p) => cell(r[p], `${STAGE[r[p + '_stage']] || ''}<span class="tag">　${fmt(r[p + '_j'], 1)}／${fmt(r[p + '_dd'], 1)}%</span>`);
+  function paint(f) {
+    const list = [...rows].reverse().filter((r) => !f || TRACKS.some(([k]) => r[k] === f));
+    tb.innerHTML = list.map((r) => `<tr><td class="n">${r.d.replaceAll('-', '/')}</td><td class="n">${fmt(r.twii)}</td>
+      <td>${cell(r.yu, STAGE[r.yu_stage] || '')}</td><td>${mkt(r, 'tw')}</td><td>${mkt(r, 'sox')}</td><td class="n">${fmt(r.cnn, 0)}</td>
+      <td>${cell(r.adl, (r.adl_rule ? `第 ${r.adl_rule} 條・` : '') + esc(r.adl_note || ''))}</td><td><span class="tag">${r.src === 'live' ? '當日' : '回推'}</span></td></tr>`).join('') ||
+      '<tr><td colspan="8" class="tag">沒有符合的日子</td></tr>';
+  }
+  $('.yu-filters', el).addEventListener('change', (e) => paint(e.target.value));
+  range(1); show(last.d); paint('');
+}
+
 /* ---------- AI 短評 ---------- */
 function aiCard(c) {
   if (!c) return;
@@ -718,6 +786,7 @@ function yuCard(ev, alloc, wk, twDaily) {
   marginCard(sum, mar);
   turnoverCard(sum, to);
   load('adl.json').then((adl) => adlCard(adl, idx[0], sum, com));
+  load('lamp_log.json').then(lampLogCard);
   Promise.all(['us_liquidity.json', 'fedwatch.json', 'us_summary.json', 'fx.json'].map(load)).then(([liq, fw, us, fx]) => { usLiqCard(us, liq); fedwatchCard(fw); fxCard(us, fx); });
   // 深淺色切換時重新整理（顏色取自 CSS 變數）
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());

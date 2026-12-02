@@ -118,10 +118,12 @@ BREADTH_RULES = {
 }
 
 
-def build_breadth():
-    """上市漲跌家數與騰落線的判讀。state: confirm_up / confirm_down / bearish_div / bullish_div / unknown。"""
+def build_breadth(asof=None):
+    """上市漲跌家數與騰落線的判讀。asof 給定日期時只用該日（含）以前的資料。"""
     adl = load("adl.json")
-    if len(adl) < 2:
+    if asof:
+        adl = [r for r in adl if r["d"] <= asof]
+    if len(adl) < 2 or (asof and adl[-1]["d"] != asof):
         return None
     for r in adl:  # 上漲家數／全部家數（舊資料列沒有這欄時在這裡補算）
         tot = r["up"] + r["down"] + (r.get("flat") or 0)
@@ -138,7 +140,8 @@ def build_breadth():
            "adl_chg20d": b["adl"] - adl[-21]["adl"] if n > 20 else None}
     # 依 ADL 與加權指數的相對位置套用八條研判要點（見 BREADTH_RULES）
     close = {r["d"]: r["c"] for r in load("index_TWII.json")}
-    pts = [(close[r["d"]], r["adl"]) for r in adl if r["d"] in close]
+    base = adl[0]["adl"] - adl[0]["net"]  # 回推時讓累計值從 0 起算，不影響方向與高低點比較
+    pts = [(close[r["d"]], r["adl"] - base) for r in adl if r["d"] in close]
     w = min(20, len(pts) - 1)          # 看方向的天數
     out["window"] = w
     rule, tone = 0, "neutral"
@@ -355,7 +358,8 @@ def weekly_j(rows):
     return out
 
 
-def build_yu(s):
+def build_yu(s, asof=None):
+    """asof 給定日期時，只用該日（含）以前的資料重算，用來回推歷史燈號。"""
     rules = load("yu/rules.json", {})
     targets = {}
     for r in rules.get("rules", []):
@@ -363,10 +367,15 @@ def build_yu(s):
             targets = r.get("thresholds") or {}
     cnn = (s.get("cnn") or {}).get("score")
     mr = ((s.get("margin") or {}).get("tse") or {}).get("mr")
+    if asof:
+        past = [r["score"] for r in load("cnn_fear_greed.json") if r["d"] <= asof]
+        cnn, mr = (past[-1] if past else None), None
     yu = {"cnn": cnn, "mr": mr, "markets": {}, "signals": []}
     order = {"green": 3, "wait": 2, "watch": 1, "red": 0}
     for key, (name, tkey, tdef) in YU_MARKETS.items():
         rows = load(f"index_{key}.json")
+        if asof:
+            rows = [r for r in rows if r["d"] <= asof]
         if len(rows) < 60:
             continue
         js = weekly_j(rows)
@@ -437,6 +446,51 @@ def yu_text(yu):
     if yu.get("mr") is not None:
         tail.append(f"融資維持率 {yu['mr']:.1f}%" + ("，接近 150% 恐慌水位" if yu["mr"] <= YU_MR else "，未到 150% 恐慌水位"))
     return "【游庭澔邏輯】" + "；".join(parts) + "。" + "；".join(tail) + "。"
+
+
+# ---------- 每日燈號紀錄 ----------
+LAMP_DAYS = 250  # 回推的交易日數
+
+
+def _lamp_yu(yu):
+    out = {"yu": None, "yu_stage": None, "cnn": None}
+    if not yu:
+        return out
+    out.update(yu=yu["light"], yu_stage=yu["stage"], cnn=rnd(yu.get("cnn"), 1))
+    for key, pre in (("TWII", "tw"), ("SOX", "sox")):
+        m = yu["markets"].get(key)
+        if m:
+            out.update({pre: m["light"], pre + "_stage": m["stage"], pre + "_j": m["j"], pre + "_dd": m["dd"]})
+    return out
+
+
+def _lamp_adl(b):
+    if not b:
+        return {"adl": None, "adl_rule": None, "adl_note": None}
+    return {"adl": b["light"], "adl_rule": b["rule"], "adl_note": b["verdict"] + ("（歷史不足，僅供參考）" if b.get("partial") else "")}
+
+
+def build_lamp_log(s):
+    """data/lamp_log.json：每個交易日一列的燈號。當日由每次更新寫入（src=live，之後不再改）；
+    過去的日期用現有歷史資料與目前的規則回推（src=backfill），騰落線歷史補齊後回推列的騰落欄會跟著重算。"""
+    tw = load("index_TWII.json")
+    if not tw:
+        return []
+    close = {r["d"]: r["c"] for r in tw}
+    log_ = {r["d"]: r for r in load("lamp_log.json")}
+    today = tw[-1]["d"]
+    for d in [r["d"] for r in tw[-LAMP_DAYS:-1]]:
+        row = log_.get(d)
+        if row is None:
+            row = {"d": d, "twii": round(close[d]), "src": "backfill", **_lamp_yu(build_yu({}, asof=d))}
+            log_[d] = row
+        if row.get("src") == "backfill":
+            row.update(_lamp_adl(build_breadth(asof=d)))
+    log_[today] = {"d": today, "twii": round(close[today]), "src": "live",
+                   **_lamp_yu(s.get("yu")), **_lamp_adl(s.get("breadth"))}
+    out = [log_[k] for k in sorted(log_)]
+    save("lamp_log.json", out)
+    return out
 
 
 # ---------- 短評 ----------
@@ -590,6 +644,10 @@ def ai_comment(s):
 def main():
     twn_rows, names = build_twn_fear()
     s = build_summary(twn_rows, names)
+    try:
+        build_lamp_log(s)
+    except Exception as e:  # 燈號紀錄失敗不影響短評
+        log(f"  !! lamp_log failed: {e}")
     ai = None if "--no-ai" in sys.argv else ai_comment(s)
     if ai:
         headline, body, model = ai
