@@ -28,6 +28,8 @@
 
     {"id": "cash_ratio", "group": "資金", "name": "現金比例", "buy": "回調時壓到 < 10%", "stop": "擴張末段回升到 15–20%（股市創高就調節）", "use": "部位紀律", "thresholds": {"low": 10, "high": 20}, "status": "manual", "data": "allocation.json（他自述）"},
     {"id": "cash_ladder", "group": "資金", "name": "現金用完後的順序", "buy": "賣短債 → 股票質押／正 2 ETF", "stop": "股市大漲時賣正 2 降槓桿", "use": "槓桿管理", "status": "manual", "data": null},
+    {"id": "pledge_ratio", "group": "資金", "name": "質押維持率", "buy": "只在三大指數入熊、價格與風險報酬有利時階段性使用；不借滿，整戶維持率保持 200–220% 以上，並保留可再匯入的擔保品", "stop": "反彈時不再消耗現金；維持率吃緊就放掉部分反彈獲利拉高維持率", "use": "槓桿是拿來超車的，不是拿來飆車的", "thresholds": {"maintenance_gte": 200}, "status": "manual", "data": null},
+    {"id": "left_right", "group": "資金", "name": "左側不悲觀、右側不追高", "buy": "急跌時依跌幅、乖離與情緒指標擴大投入", "stop": "急漲時停止買入，讓既有部位參與行情；不因怕錯過 V 轉而把剩餘資金全部投入", "use": "買進節奏", "status": "manual", "data": null},
 
     {"id": "bond_10y", "group": "債券", "name": "10 年期美債殖利率", "buy": "≥ 4.5% 加碼（債券梯 4–4.5%、4.5–5%）", "stop": "股市乖離達標時賣短債轉股", "use": "股債約 8:2 再平衡", "thresholds": {"buy_gte": 4.5}, "status": "missing", "data": "Yahoo ^TNX"},
 
@@ -40,6 +42,11 @@
     {"d": "2025-11-21", "soxx_pct": 30, "market_pct": 15},
     {"d": "2026-03-08", "soxx_pct": "20–25", "qqq_pct": "15–20"},
     {"d": "2026-06-14", "soxx_pct": 40, "qqq_pct": 30, "twii_pct": 30},
-    {"d": "2026-11-06", "soxx_pct": 55, "twii_pct": 30}
+    {"d": "2026-11-06", "soxx_pct": 55, "twii_pct": 30},
+    {"d": "2026-11-21", "soxx_pct": 55, "twii_pct": 30, "qqq_pct": 30}
+  ],
+  "drawdown_progress": [
+    {"d": "2026-11-21", "note": "本輪修正的最大回檔（非即時跌幅）", "soxx_max_dd": 43, "twii_max_dd": 28.6, "qqq_max_dd": 19, "monthly_j": {"soxx": 15, "qqq": 33, "tw006208": 32}},
+    {"d": "2026-11-28", "note": "本輪修正的最大回檔（非即時跌幅）", "soxx_max_dd": 43, "twii_max_dd": 28.6, "qqq_max_dd": 19}
   ]
 }
