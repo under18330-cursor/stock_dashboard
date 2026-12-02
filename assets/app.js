@@ -494,6 +494,24 @@ const BREADTH_RULES = [
   '指數反彈越過前波高點，騰落線卻未過前高：反彈力道不足，有作頭的可能。',
   '指數回跌破前波低點，騰落線卻未破前低：抗跌力道轉強，有打底的可能。',
 ];
+// 騰落指標短評的標題列與內文（AI 短評卡片與騰落線卡片共用）
+function breadthHead(b, note, mid = '') {
+  return `<div class="yu-head"><i class="lamp big ${lampOf(b?.light)}" title="${LAMP_ZH[lampOf(b?.light)]}"></i><b>騰落指標短評</b>
+      <span class="verdict">${esc(b?.verdict || '尚無判讀')}</span>${b?.light === 'green' ? ' 🟢' : ''}${b?.partial ? '<span class="tag">歷史累積中，僅供參考</span>' : ''}
+      ${note ? `<span class="tag">${note.source === 'rule-based' ? '規則式摘要' : esc(note.source)}・資料日 ${esc(note.date || '').replaceAll('-', '/')}</span>` : ''}</div>${mid}
+    ${note?.text ? `<p>${esc(note.text).replace(/^【(.+?)】/, '<b>【$1】</b>')}</p>` : ''}`;
+}
+function breadthAiCard(sum, com) {
+  const b = sum?.breadth, el = $('#breadth-ai');
+  if (!b || !el) return;
+  el.hidden = false;
+  el.innerHTML = breadthHead(b, com?.breadth, `<div class="chips">
+    <span class="chip">上漲比例 <b>${fmt(b.ratio, 1)}%</b></span>
+    <span class="chip">5 日平均 <b>${b.ratio_avg5 == null ? '—' : fmt(b.ratio_avg5, 1) + '%'}</b></span>
+    <span class="chip">上漲／下跌 <b>${fmt(b.up)}／${fmt(b.down)}</b> 家</span>
+    <span class="chip">漲停／跌停 <b>${fmt(b.up_limit)}／${fmt(b.down_limit)}</b> 家</span>
+    <a class="chip" href="#adl" style="text-decoration:none">看騰落線圖表 ↓</a></div>`);
+}
 function adlCard(adl, twDaily, sum, com) {
   const el = $('#adl');
   if (!el) return;
@@ -509,10 +527,7 @@ function adlCard(adl, twDaily, sum, com) {
   el.innerHTML = `
     <div class="card-head"><h2>騰落線 Advance-Decline Line（上市股票）</h2><span class="tag">資料日 ${last.d.replaceAll('-', '/')}</span></div>
     <div class="adl-ai">
-      <div class="yu-head"><i class="lamp big ${lampOf(b?.light)}" title="${LAMP_ZH[lampOf(b?.light)]}"></i><b>騰落指標短評</b>
-        <span class="verdict">${esc(b?.verdict || '尚無判讀')}</span>${b?.light === 'green' ? ' 🟢' : ''}${b?.partial ? '<span class="tag">歷史累積中，僅供參考</span>' : ''}
-        ${note ? `<span class="tag">${note.source === 'rule-based' ? '規則式摘要' : esc(note.source)}・資料日 ${esc(note.date || '').replaceAll('-', '/')}</span>` : ''}</div>
-      ${note?.text ? `<p>${esc(note.text).replace(/^【(.+?)】/, '')}</p>` : ''}
+      ${breadthHead(b, note)}
       <details><summary>怎麼看這個指標</summary>
         <p><b>算法</b>：今日騰落線＝昨日騰落線＋上漲家數−下跌家數，平盤不計。每檔股票不論股本大小都算一票，只看漲或跌、不看漲跌幅。起算日不同數值就不同，所以看的是走勢方向，不是數值大小。</p>
         <p><b>與加權指數對照的八條研判要點</b>${b?.rule ? `（目前符合第 ${b.rule} 條，已標示）` : ''}：</p>
@@ -906,6 +921,7 @@ function taCard(ta, daily, to) {
     (meta.errors?.length ? `　<span class="err">${meta.errors.length} 個來源更新失敗，詳見後台</span>` : '') : '尚無資料，請先執行後台抓取';
   aiCard(com);
   yuAiCard(sum, com);
+  breadthAiCard(sum, com);
   keys.forEach((k, i) => { if (idx[i]?.length > 2) indexCard($('#indices'), k, idx[i], intra?.[k]); });
   fearCards(sum, twn, cnn, cnnNow, vix, vixUs);
   instCard(sum, inst);
