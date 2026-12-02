@@ -820,11 +820,11 @@ function taCard(ta, daily, to) {
     <div class="legend"></div>
     <div class="chart ta"><div class="ta-zones"></div></div>
     <div class="yu-key">
-      <span>${sw('--down')}空方型態（頭部）</span><span>${sw('--up')}多方型態（雙底）</span><span>${sw('--ink2')}下跌三段</span>
-      <span>${sw('--ma10')}壓力</span><span>${sw('--accent')}支撐</span>
+      <span>${sw('--down')}空方型態</span><span>${sw('--up')}多方型態</span><span>${sw('--ink2')}波段結構</span>
+      <span>${sw('--ma10')}壓力</span><span>${sw('--accent')}支撐</span><span>${sw('--ma20')}回檔／反彈幅度</span>
       ${MAS.map(([, name, v]) => `<span>${sw(v)}${name}</span>`).join('')}
     </div>
-    <p class="note">分析基準：${esc(ta.asof)}（${esc(ta.basis)}）。圖可拖曳縮放；上方按鈕可開關各組畫線。</p>`;
+    <p class="note">分析基準：${esc(ta.asof)}（${esc(ta.basis)}）${ta.source ? '　撰寫：' + esc(ta.source) : ''}。圖可拖曳縮放；上方按鈕可開關各組畫線。</p>`;
   const host = $('.chart', el), zbox = $('.ta-zones', el), legend = $('.legend', el);
   const SPAN = [70, 130, 250];
   let chart, raf, span = 0;

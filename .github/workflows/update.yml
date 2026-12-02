@@ -55,6 +55,8 @@ jobs:
             python scripts/analyze.py --no-ai
           else
             python scripts/analyze.py
+            # 技術分析分頁：資料有變才重寫（一天約 2–3 次）；手動執行時強制重寫
+            python scripts/ta.py ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }} || echo "ta failed"
           fi
       - name: Commit data
         run: |
