@@ -148,7 +148,7 @@ table.adl-t thead tr:first-child th { background: var(--wash); }
 /* 每日燈號紀錄 */
 .chart.lamp-a { height: 240px; } .chart.lamp-b { height: 132px; }
 .lamp-strip { position: relative; }
-.lamp-strip .names { position: absolute; left: 4px; top: 0; height: 106px; display: grid; grid-template-rows: repeat(4, 1fr); align-items: center; z-index: 3; pointer-events: none; }
+.lamp-strip .names { position: absolute; left: 4px; top: 0; height: 106px; display: grid; grid-template-rows: repeat(3, 1fr); align-items: center; z-index: 3; pointer-events: none; }
 .lamp-strip .names span { font-size: 11px; color: var(--ink); background: color-mix(in srgb, var(--surface) 78%, transparent); padding: 0 5px; border-radius: 3px; justify-self: start; }
 table.yu.lamps tr { cursor: default; }
-.lamp-strip .names span:nth-child(4) { margin-left: 54px; }
+.lamp-strip .names span:nth-child(3) { margin-left: 54px; }

@@ -584,7 +584,8 @@ function lampLogCard(rows) {
   if (!el) return;
   if (!rows?.length) { el.previousElementSibling?.remove(); el.remove(); return; }
   const STAGE = { green: '可進場', wait: '買進區等確認', watch: '觀望', red: '停止買入' };
-  const TRACKS = [['yu', '游庭澔・整體'], ['tw', '游庭澔・台股'], ['sox', '游庭澔・費半'], ['adl', '騰落指標']];
+  const TRACKS = [['tw', '游庭澔・台股'], ['sox', '游庭澔・費半'], ['adl', '騰落指標']];
+  const N = TRACKS.length;
   const col = { green: css('--yu-buy'), orange: css('--yu-wait'), red: css('--yu-sell') };
   const last = rows[rows.length - 1];
   const count = (k, v) => rows.filter((r) => r[k] === v).length;
@@ -598,7 +599,7 @@ function lampLogCard(rows) {
     <div class="yu-filters" style="margin-top:10px"><label><input type="radio" name="lampf" value="" checked>全部</label>
       <label><input type="radio" name="lampf" value="green"><i class="lamp green"></i>只看有綠燈的日子</label>
       <label><input type="radio" name="lampf" value="red"><i class="lamp red"></i>只看有紅燈的日子</label></div>
-    <div class="yu-scroll" style="max-height:420px"><table class="yu lamps"><thead><tr><th>日期</th><th>加權收盤</th><th>游庭澔・整體</th><th>台股（週J／自高點）</th><th>費半（週J／自高點）</th><th>CNN</th><th>騰落指標</th><th>來源</th></tr></thead><tbody></tbody></table></div>
+    <div class="yu-scroll" style="max-height:420px"><table class="yu lamps"><thead><tr><th>日期</th><th>加權收盤</th><th>游庭澔・台股（週J／自高點）</th><th>游庭澔・費半（週J／自高點）</th><th>CNN</th><th>騰落指標</th><th>來源</th></tr></thead><tbody></tbody></table></div>
     <p class="note">燈號：綠＝可進場訊號、橙＝注意（多空不明）、紅＝賣出訊號；灰色空白＝當時沒有資料。「當日」是每次更新當下寫入、之後不再更動的紀錄；「回推」是用現有歷史資料套用目前規則重算的結果，規則調整或歷史資料補齊後會跟著變，不代表當時實際看到的燈號。騰落指標的回推要等漲跌家數歷史補齊。非投資建議。</p>`;
   const legend = $('.legend', el), tb = $('tbody', el);
   const mk = (sel, time) => {
@@ -615,7 +616,7 @@ function lampLogCard(rows) {
     priceFormat: { type: 'custom', minMove: 1, formatter: () => '' } }).setData(rows.map((r) => ({ time: r.d, value: 0 })));  // 佔住右側座標寬度，讓兩張圖對齊
   TRACKS.forEach(([k], i) => {
     const h = cB.addHistogramSeries({ priceScaleId: 'row' + i, priceLineVisible: false, lastValueVisible: false, base: 0 });
-    cB.priceScale('row' + i).applyOptions({ scaleMargins: { top: i * 0.25 + 0.03, bottom: (3 - i) * 0.25 + 0.03 } });
+    cB.priceScale('row' + i).applyOptions({ scaleMargins: { top: i / N + 0.04, bottom: (N - 1 - i) / N + 0.04 } });
     h.setData(rows.map((r) => ({ time: r.d, value: 1, color: col[r[k]] || css('--wash') })));
   });
   let lock = false;
@@ -638,9 +639,9 @@ function lampLogCard(rows) {
   function paint(f) {
     const list = [...rows].reverse().filter((r) => !f || TRACKS.some(([k]) => r[k] === f));
     tb.innerHTML = list.map((r) => `<tr><td class="n">${r.d.replaceAll('-', '/')}</td><td class="n">${fmt(r.twii)}</td>
-      <td>${cell(r.yu, STAGE[r.yu_stage] || '')}</td><td>${mkt(r, 'tw')}</td><td>${mkt(r, 'sox')}</td><td class="n">${fmt(r.cnn, 0)}</td>
+      <td>${mkt(r, 'tw')}</td><td>${mkt(r, 'sox')}</td><td class="n">${fmt(r.cnn, 0)}</td>
       <td>${cell(r.adl, (r.adl_rule ? `第 ${r.adl_rule} 條・` : '') + esc(r.adl_note || ''))}</td><td><span class="tag">${r.src === 'live' ? '當日' : '回推'}</span></td></tr>`).join('') ||
-      '<tr><td colspan="8" class="tag">沒有符合的日子</td></tr>';
+      '<tr><td colspan="7" class="tag">沒有符合的日子</td></tr>';
   }
   $('.yu-filters', el).addEventListener('change', (e) => paint(e.target.value));
   range(1); show(last.d); paint('');

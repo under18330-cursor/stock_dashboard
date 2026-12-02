@@ -334,7 +334,8 @@ def build_summary(twn_rows, names):
 # ---------- 游庭澔邏輯模擬 ----------
 # 依 data/yu/rules.json 整理的規則，用現有資料模擬他的判讀；KD 參數 (9,3,3) 為假設值。
 YU_MARKETS = {"TWII": ("台股", "twii_pct", 30), "SOX": ("費半", "soxx_pct", 55)}
-YU_J_BUY, YU_J_STOP, YU_CNN_BUY, YU_CNN_PANIC, YU_CNN_STOP, YU_MR, YU_STEP = 25, 100, 40, 20, 75, 155, 5
+# CNN 門檻：他週誌的說法是低於 40 可佈建，這裡依使用者設定收緊為低於 33 才算情緒確認
+YU_J_BUY, YU_J_STOP, YU_CNN_BUY, YU_CNN_PANIC, YU_CNN_STOP, YU_MR, YU_STEP = 25, 100, 33, 20, 75, 155, 5
 
 
 def weekly_j(rows):
@@ -441,7 +442,7 @@ def yu_text(yu):
     tail = []
     if yu.get("cnn") is not None:
         c = yu["cnn"]
-        tail.append(f"CNN {c:.0f}" + ("，極度恐慌" if c < YU_CNN_PANIC else "，低於 40 情緒確認" if c < YU_CNN_BUY
+        tail.append(f"CNN {c:.0f}" + ("，極度恐慌" if c < YU_CNN_PANIC else f"，低於 {YU_CNN_BUY} 情緒確認" if c < YU_CNN_BUY
                                        else "，偏貪婪" if c > YU_CNN_STOP else "，情緒未到佈建區"))
     if yu.get("mr") is not None:
         tail.append(f"融資維持率 {yu['mr']:.1f}%" + ("，接近 150% 恐慌水位" if yu["mr"] <= YU_MR else "，未到 150% 恐慌水位"))
@@ -453,10 +454,10 @@ LAMP_DAYS = 250  # 回推的交易日數
 
 
 def _lamp_yu(yu):
-    out = {"yu": None, "yu_stage": None, "cnn": None}
+    out = {"cnn": None}
     if not yu:
         return out
-    out.update(yu=yu["light"], yu_stage=yu["stage"], cnn=rnd(yu.get("cnn"), 1))
+    out["cnn"] = rnd(yu.get("cnn"), 1)
     for key, pre in (("TWII", "tw"), ("SOX", "sox")):
         m = yu["markets"].get(key)
         if m:
@@ -575,7 +576,7 @@ SYSTEM = """你是台股盤勢分析師，為一位每天早上開盤前與下�
 
 最後另起一段，以【游庭澔邏輯】開頭，80 至 120 字，模擬財經作者游庭澔的資產配置邏輯會怎麼判讀 JSON 裡的 yu 欄位：
 - 他的邏輯：景氣位階決定下多重；週 KD 的 J 值（週乖離）低於 25 是中期回調買點、高於 100 停止買入讓獲利奔跑；
-  CNN 恐懼貪婪低於 40 可佈建、低於 20 極度恐慌、高於 75 偏貪婪；台股融資維持率接近 150% 是恐慌確認；
+  CNN 恐懼貪婪低於 33 才算情緒確認（他原本的說法是低於 40，這裡採較嚴格的門檻）、低於 20 極度恐慌、高於 75 偏貪婪；台股融資維持率接近 150% 是恐慌確認；
   買法是自高點每跌 5% 加碼一次並預設現金投完的目標跌幅（yu.markets 的 target）；反彈後不追價，等跌破前低再加碼；
   現金用完才賣短債，再來才是質押或正 2；主力看費半與那斯達克，台股為輔。
 - yu.markets 各市場的 light 與 verdict 是程式依上述規則算好的結論（green 可進場訊號、orange 注意：買進區但等確認或觀望、red 停止買入並逢高調節），
