@@ -484,7 +484,16 @@ function fxCard(us, fx) {
 }
 
 /* ---------- 市場廣度：騰落線 ---------- */
-const BREADTH_LAMP = { confirm_up: 'red', bullish_div: 'red', confirm_down: 'green', bearish_div: 'green', unknown: '' };  // 台股慣例：紅＝偏多、綠＝偏空
+const BREADTH_RULES = [
+  '指數與騰落線同步上揚並同創新高：續漲的可能性大。',
+  '指數與騰落線同步下挫並同創新低：後市仍偏弱。',
+  '指數尚未越過前波高點，騰落線已先創新高：上漲動能充沛，指數有機會跟進創高。',
+  '指數尚未跌破前波低點，騰落線已先創新低：下跌力道強，指數有機會跟著破底。',
+  '負背離：指數仍在上揚，騰落線卻由高檔下滑。個股跌多漲少，是回檔前的徵兆。',
+  '正背離：指數仍在下挫，騰落線卻由低檔翻升。多數個股已回穩，是回升前的徵兆。',
+  '指數反彈越過前波高點，騰落線卻未過前高：反彈力道不足，有作頭的可能。',
+  '指數回跌破前波低點，騰落線卻未破前低：抗跌力道轉強，有打底的可能。',
+];
 function adlCard(adl, twDaily, sum, com) {
   const el = $('#adl');
   if (!el) return;
@@ -500,20 +509,18 @@ function adlCard(adl, twDaily, sum, com) {
   el.innerHTML = `
     <div class="card-head"><h2>騰落線 Advance-Decline Line（上市股票）</h2><span class="tag">資料日 ${last.d.replaceAll('-', '/')}</span></div>
     <div class="adl-ai">
-      <div class="yu-head"><i class="lamp big ${BREADTH_LAMP[b?.state] === 'red' ? 'red' : BREADTH_LAMP[b?.state] === 'green' ? 'green' : ''}"></i><b>騰落指標短評</b>
-        <span class="verdict">${esc(b?.verdict || '尚無判讀')}</span>
+      <div class="yu-head"><i class="lamp big ${b?.tone === 'bull' ? 'red' : b?.tone === 'bear' ? 'green' : ''}" title="紅＝偏多、綠＝偏空"></i><b>騰落指標短評</b>
+        <span class="verdict">${esc(b?.verdict || '尚無判讀')}</span>${b?.partial ? '<span class="tag">歷史累積中，僅供參考</span>' : ''}
         ${note ? `<span class="tag">${note.source === 'rule-based' ? '規則式摘要' : esc(note.source)}・資料日 ${esc(note.date || '').replaceAll('-', '/')}</span>` : ''}</div>
       ${note?.text ? `<p>${esc(note.text).replace(/^【(.+?)】/, '')}</p>` : ''}
       <details><summary>怎麼看這個指標</summary>
-        <ul>
-          <li><b>騰落線</b>＝每日（上漲家數 − 下跌家數）的累計。數值本身沒有意義，看的是方向，以及和加權指數是否一致。</li>
-          <li><b>趨勢確認</b>：指數與騰落線同向。同步走高代表多數個股都在漲，漲勢較扎實；同步走低代表下跌是全面性的。</li>
-          <li><b>負背離</b>：指數續漲或創高，騰落線卻走低。漲勢靠少數大型權值股撐著，多數個股已轉弱，常見於波段高檔。</li>
-          <li><b>正背離</b>：指數續跌或破底，騰落線卻不再破底。多數個股賣壓已減輕，常見於波段低檔。</li>
-          <li><b>上漲比例</b>＝上漲家數／全部家數，高於 50% 表示當天多數個股上漲；3 日、5 日平均用來看廣度是在擴散還是收斂。</li>
-          <li><b>紅 K／黑 K</b>＝收盤高於／低於開盤的家數，可分辨開低走高（紅 K 多）還是開高走低（黑 K 多）。</li>
-          <li><b>限制</b>：每檔股票不論大小都算一票，而加權指數由大型股主導，兩者可能長時間不同步。背離是提醒，不是進出訊號，宜當作輔助指標，搭配量能、籌碼等其他數據一起看。</li>
-        </ul></details>
+        <p><b>算法</b>：今日騰落線＝昨日騰落線＋上漲家數−下跌家數，平盤不計。每檔股票不論股本大小都算一票，只看漲或跌、不看漲跌幅。起算日不同數值就不同，所以看的是走勢方向，不是數值大小。</p>
+        <p><b>與加權指數對照的八條研判要點</b>${b?.rule ? `（目前符合第 ${b.rule} 條，已標示）` : ''}：</p>
+        <ol>${BREADTH_RULES.map((t, k) => `<li${b?.rule === k + 1 ? ' class="on"' : ''}>${t}</li>`).join('')}</ol>
+        <p><b>表格欄位</b>：上漲比例＝上漲家數／全部家數，高於 50% 代表當天多數個股上漲，3 日、5 日平均用來看廣度在擴散還是收斂；紅 K／黑 K 是收盤高於／低於開盤的家數，可分辨開低走高還是開高走低。</p>
+        <p><b>限制</b>：加權指數由大型權值股主導，騰落線則每檔等權，兩者可能長時間不同步。它是輔助指標，宜搭配量能、籌碼等數據一起看。「前波高低點」以近 60 個交易日（不含最近 5 日）的極值認定。</p>
+        <p class="tag">研判要點整理自 MoneyDJ 理財網財經百科「ADL騰落指標」；背離的概念另參考 TradingView 說明文件。</p>
+      </details>
     </div>
     <div class="xscroll"><table class="mini adl-t"><thead>
       <tr><th colspan="4">上漲比例（%）</th><th colspan="6">家數</th></tr>

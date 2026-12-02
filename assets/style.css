@@ -139,7 +139,8 @@ table.mini.fw th.cur { outline: 2px solid var(--ink2); outline-offset: -2px; bor
 .adl-ai .lamp.green { background: var(--down); box-shadow: none; } .adl-ai .lamp.red { background: var(--up); }
 .adl-ai details { font-size: 12.5px; color: var(--ink2); margin-top: 6px; }
 .adl-ai summary { cursor: pointer; color: var(--accent); }
-.adl-ai ul { margin: 6px 0 0; padding-left: 18px; } .adl-ai li { margin: 3px 0; } .adl-ai li b { color: var(--ink); }
+.adl-ai ol { margin: 4px 0; padding-left: 22px; } .adl-ai li { margin: 3px 0; } .adl-ai details p { margin: 6px 0; font-size: 12.5px; } .adl-ai details b { color: var(--ink); }
+.adl-ai li.on { color: var(--ink); font-weight: 650; background: color-mix(in srgb, var(--yu-wait) 22%, transparent); border-radius: 4px; padding: 1px 4px; }
 table.adl-t th, table.adl-t td { text-align: center !important; }
 table.adl-t td { font-size: 15px; font-weight: 650; }
 table.adl-t thead tr:first-child th { background: var(--wash); }

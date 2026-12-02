@@ -105,6 +105,19 @@ def build_twn_fear():
 
 
 # ---------- 市場廣度（騰落線） ----------
+# ADL 與大盤指數對照的八條研判要點（整理自 MoneyDJ 理財網財經百科「ADL騰落指標」）
+BREADTH_RULES = {
+    1: "指數與騰落線同步上揚並同創新高，續漲的可能性大",
+    2: "指數與騰落線同步下挫並同創新低，後市仍偏弱",
+    3: "指數尚未越過前波高點，騰落線已先創新高，上漲動能充沛，指數有機會跟進創高",
+    4: "指數尚未跌破前波低點，騰落線已先創新低，下跌力道強，指數有機會跟著破底",
+    5: "負背離：指數仍在上揚，騰落線卻下滑，個股跌多漲少，是回檔前的徵兆",
+    6: "正背離：指數仍在下挫，騰落線卻翻升，多數個股已回穩，是回升前的徵兆",
+    7: "指數已越過前波高點，騰落線卻未過前高，反彈力道不足，有作頭的可能",
+    8: "指數已跌破前波低點，騰落線卻未破前低，抗跌力道轉強，有打底的可能",
+}
+
+
 def build_breadth():
     """上市漲跌家數與騰落線的判讀。state: confirm_up / confirm_down / bearish_div / bullish_div / unknown。"""
     adl = load("adl.json")
@@ -123,25 +136,54 @@ def build_breadth():
            "ratio": b.get("ratio"), "ratio_prev": adl[-2].get("ratio"), "ratio_avg3": avg(3), "ratio_avg5": avg(5),
            "adl": b["adl"], "adl_chg5d": b["adl"] - adl[-6]["adl"] if n > 5 else None,
            "adl_chg20d": b["adl"] - adl[-21]["adl"] if n > 20 else None}
-    # 與加權指數比較方向：取最近 20 個交易日（資料不足時用現有天數，至少 5 天）
+    # 依 ADL 與加權指數的相對位置套用八條研判要點（見 BREADTH_RULES）
     close = {r["d"]: r["c"] for r in load("index_TWII.json")}
-    w = min(20, n - 1)
+    pts = [(close[r["d"]], r["adl"]) for r in adl if r["d"] in close]
+    w = min(20, len(pts) - 1)          # 看方向的天數
     out["window"] = w
-    state, verdict = "unknown", "資料累積中，暫不判讀趨勢"
-    if w >= 5 and b["d"] in close and adl[-1 - w]["d"] in close:
-        di = close[b["d"]] / close[adl[-1 - w]["d"]] - 1
-        da = b["adl"] - adl[-1 - w]["adl"]
-        out["index_chg"] = rnd(di * 100, 2)
-        out["adl_chg"] = da
-        if di > 0 and da < 0:
-            state, verdict = "bearish_div", "負背離：指數上漲但騰落線下滑，漲勢集中在少數權值股"
-        elif di < 0 and da > 0:
-            state, verdict = "bullish_div", "正背離：指數下跌但騰落線走升，多數個股已先止穩"
-        elif di > 0:
-            state, verdict = "confirm_up", "趨勢確認：指數與騰落線同步走高，多數個股參與上漲"
-        else:
-            state, verdict = "confirm_down", "趨勢確認：指數與騰落線同步走低，下跌是全面性的"
-    out["state"], out["verdict"] = state, verdict
+    rule, tone = 0, "neutral"
+    if w >= 5 and b["d"] in close:
+        di = pts[-1][0] / pts[-1 - w][0] - 1
+        da = pts[-1][1] - pts[-1 - w][1]
+        out["index_chg"], out["adl_chg"] = rnd(di * 100, 2), da
+        # 前波高低點：近 60 日（不含最近 5 日）的指數與 ADL 極值；歷史不足 20 日時不做這項比較
+        prior = pts[-60:-5]
+        if len(pts) >= 20 and len(prior) >= 10:
+            ih, il = max(p[0] for p in prior), min(p[0] for p in prior)
+            ah, al = max(p[1] for p in prior), min(p[1] for p in prior)
+            ci, ca = pts[-1]
+            out["vs_prior"] = {"index_new_high": ci > ih, "index_new_low": ci < il,
+                               "adl_new_high": ca > ah, "adl_new_low": ca < al, "lookback": len(prior)}
+            if ci > ih and ca > ah:
+                rule = 1
+            elif ci < il and ca < al:
+                rule = 2
+            elif ci > ih and ca <= ah:
+                rule = 7
+            elif ci < il and ca >= al:
+                rule = 8
+            elif ca > ah and ci <= ih and di > 0:
+                rule = 3
+            elif ca < al and ci >= il and di < 0:
+                rule = 4
+        if not rule:
+            if di > 0 and da < 0:
+                rule = 5
+            elif di < 0 and da > 0:
+                rule = 6
+            elif di > 0:
+                rule, tone = 0, "bull"
+            else:
+                rule, tone = 0, "bear"
+    if rule:
+        tone = "bull" if rule in (1, 3, 6, 8) else "bear"
+        verdict = BREADTH_RULES[rule]
+    elif w < 5:
+        verdict = "資料累積中，暫不判讀趨勢"
+    else:
+        verdict = ("指數與騰落線同步走高，尚未同創新高" if tone == "bull" else "指數與騰落線同步走低，尚未同創新低")
+    out["rule"], out["tone"], out["verdict"] = rule, tone, verdict
+    out["partial"] = n < 21  # 歷史不足，判讀僅供參考
     return out
 
 
@@ -158,10 +200,11 @@ def breadth_text(b):
     t += "。"
     if b.get("up_limit") is not None:
         t += f"漲停 {b['up_limit']} 家、跌停 {b['down_limit']} 家。"
-    if b["state"] != "unknown":
-        t += f"近 {b['window']} 日加權指數 {b['index_chg']:+.1f}%、騰落線 {b['adl_chg']:+,}。{b['verdict']}。"
-    else:
-        t += f"騰落線自 {b['since']} 起累計僅 {b['days']} 日，{b['verdict']}。"
+    if b.get("index_chg") is not None:
+        t += f"近 {b['window']} 日加權指數 {b['index_chg']:+.1f}%、騰落線 {b['adl_chg']:+,}。"
+    t += (f"符合研判要點第 {b['rule']} 條：" if b.get("rule") else "") + b["verdict"] + "。"
+    if b.get("partial"):
+        t += f"騰落線自 {b['since']} 起累計僅 {b['days']} 日，判讀僅供參考。"
     return t
 
 
@@ -476,12 +519,16 @@ SYSTEM = """你是台股盤勢分析師，為一位每天早上開盤前與下�
 - 這一段是邏輯模擬，請用「依其邏輯」這類說法，不要寫成他本人的發言。
 
 再另起一段，以【騰落指標】開頭，80 至 120 字，只根據 JSON 的 breadth 欄位解讀市場廣度，給讀者看盤指引：
-- 騰落線（ADL）＝每日上漲家數減下跌家數的累計，衡量有多少個股參與漲跌；絕對數值沒有意義，看方向以及與加權指數的關係。
-- 指數與騰落線同向＝趨勢獲得多數個股確認；指數漲而騰落線跌＝負背離，漲勢靠少數權值股撐盤，留意轉弱；
-  指數跌而騰落線升＝正背離，多數個股已止穩，留意落底。breadth.state 與 verdict 是程式算好的結論，請照它解讀，不要改判。
+- 騰落線（ADL）＝前一日 ADL ＋ 當日上漲家數 − 當日下跌家數，平盤不計；每檔股票不論大小都算一票。
+  起算點不同數值就不同，所以只看走勢方向與加權指數的對照，不看數值大小。
+- 研判要點共八條：(1) 兩者同漲且同創新高，續漲機率大；(2) 兩者同跌且同創新低，後市仍弱；
+  (3) 指數未過前高而 ADL 先創高，指數有創高潛力；(4) 指數未破前低而 ADL 先破底，指數有破底可能；
+  (5) 指數漲、ADL 跌（負背離），個股跌多漲少，是回檔前兆；(6) 指數跌、ADL 升（正背離），多數個股回穩，是回升前兆；
+  (7) 指數過前高而 ADL 未過前高，有作頭可能；(8) 指數破前低而 ADL 未破前低，有打底可能。
+- breadth.rule 是程式判定目前符合第幾條（0 表示都不符合，只是同向），verdict 是對應結論；請照它解讀並說明依據的數字，不要改判。
 - ratio 是上漲家數占全部家數的百分比（ratio_prev 昨日、ratio_avg3／avg5 為 3 日、5 日平均）；
   red／black 是收盤高於／低於開盤的家數，可看出盤中是開低走高還是開高走低；up_limit／down_limit 為漲停／跌停家數。
-- breadth.days 少於 21 時歷史還在累積，請說明趨勢判讀僅供參考。欄位為 null 的不要提。
+- breadth.partial 為 true 時歷史還在累積，請說明趨勢判讀僅供參考。欄位為 null 的不要提。
 - 說明目前狀態代表什麼、接下來該觀察什麼訊號；它是輔助指標，可點出需搭配哪一項其他數據（量能、法人、融資）確認。不要給買賣指令。"""
 
 
