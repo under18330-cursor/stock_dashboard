@@ -153,7 +153,10 @@ def build_breadth():
             ah, al = max(p[1] for p in prior), min(p[1] for p in prior)
             ci, ca = pts[-1]
             out["vs_prior"] = {"index_new_high": ci > ih, "index_new_low": ci < il,
-                               "adl_new_high": ca > ah, "adl_new_low": ca < al, "lookback": len(prior)}
+                               "adl_new_high": ca > ah, "adl_new_low": ca < al, "lookback": len(prior),
+                               "adl_prior_high": ah, "adl_prior_low": al}
+            # 把騰落線本身當走勢看：突破前波高點＝攻擊，跌破前波低點＝走弱
+            out["adl_pos"] = "breakout" if ca > ah else "breakdown" if ca < al else "range"
             if ci > ih and ca > ah:
                 rule = 1
             elif ci < il and ca < al:
@@ -183,6 +186,8 @@ def build_breadth():
     else:
         verdict = ("指數與騰落線同步走高，尚未同創新高" if tone == "bull" else "指數與騰落線同步走低，尚未同創新低")
     out["rule"], out["tone"], out["verdict"] = rule, tone, verdict
+    # 燈號全站統一：低檔背離（6、8）＝綠燈可進場訊號；高檔背離（5、7）＝紅燈賣出訊號；其餘＝橙燈注意
+    out["light"] = "green" if rule in (6, 8) else "red" if rule in (5, 7) else "orange"
     out["partial"] = n < 21  # 歷史不足，判讀僅供參考
     return out
 
@@ -203,6 +208,10 @@ def breadth_text(b):
     if b.get("index_chg") is not None:
         t += f"近 {b['window']} 日加權指數 {b['index_chg']:+.1f}%、騰落線 {b['adl_chg']:+,}。"
     t += (f"符合研判要點第 {b['rule']} 條：" if b.get("rule") else "") + b["verdict"] + "。"
+    pos = {"breakout": "騰落線已突破前波高點，屬攻擊走勢", "breakdown": "騰落線已跌破前波低點，走勢轉弱",
+           "range": "騰落線仍在前波高低點之間"}.get(b.get("adl_pos"))
+    if pos:
+        t += pos + "。"
     if b.get("partial"):
         t += f"騰落線自 {b['since']} 起累計僅 {b['days']} 日，判讀僅供參考。"
     return t
@@ -355,7 +364,7 @@ def build_yu(s):
     cnn = (s.get("cnn") or {}).get("score")
     mr = ((s.get("margin") or {}).get("tse") or {}).get("mr")
     yu = {"cnn": cnn, "mr": mr, "markets": {}, "signals": []}
-    order = {"red": 3, "green": 2, "yellow": 1, "gray": 0}
+    order = {"green": 3, "wait": 2, "watch": 1, "red": 0}
     for key, (name, tkey, tdef) in YU_MARKETS.items():
         rows = load(f"index_{key}.json")
         if len(rows) < 60:
@@ -378,17 +387,17 @@ def build_yu(s):
         elif zone and step >= 1 and step >= max_step:
             light, verdict = "green", f"可進場：跌幅達第 {step} 個 5% 級距，依跌幅分批加碼"
         elif zone and step >= 1:
-            light, verdict = "yellow", f"買進區但已自低點反彈，不追價；收盤跌破前低 {lo['c']:,.0f} 再加碼"
+            light, verdict = "wait", f"買進區但已自低點反彈，不追價；收盤跌破前低 {lo['c']:,.0f} 再加碼"
         elif j < YU_J_BUY:
-            light, verdict = "yellow", "週乖離到位但情緒或跌幅未確認，只小量"
+            light, verdict = "wait", "週乖離到位但情緒或跌幅未確認，只小量"
         else:
-            light, verdict = "gray", "未到週乖離買點，觀望"
+            light, verdict = "watch", "未到週乖離買點，觀望"
         yu["markets"][key] = {
             "name": name, "date": rows[-1]["d"], "close": close, "j": j, "j_prev": prev[-1] if prev else None,
             "high": hi["c"], "high_date": hi["d"], "low": lo["c"], "low_date": lo["d"],
             "dd": round(dd, 1), "max_dd": round(max_dd, 1), "step": step, "max_step": max_step,
             "target": target, "progress": round(min(100, -dd / target * 100)) if target else None,
-            "light": light, "verdict": verdict}
+            "stage": light, "light": light if light in ("green", "red") else "orange", "verdict": verdict}
         yu["signals"].append({"label": f"{name}週 J 值", "value": f"{j:.1f}", "rule": f"< {YU_J_BUY} 買點／> {YU_J_STOP} 停買",
                               "state": "hit" if j < YU_J_BUY else "stop" if j > YU_J_STOP else "off"})
         yu["signals"].append({"label": f"{name}自高點跌幅", "value": f"{dd:.1f}%",
@@ -402,12 +411,13 @@ def build_yu(s):
     if mr is not None:
         yu["signals"].append({"label": "台股融資維持率", "value": f"{mr:.1f}%", "rule": f"接近 150%（≤ {YU_MR}%）為恐慌確認",
                               "state": "hit" if mr <= YU_MR else "off"})
-    best = max(yu["markets"].values(), key=lambda m: order[m["light"]] if m["light"] != "red" else -1)
-    reds = [m for m in yu["markets"].values() if m["light"] == "red"]
-    yu["light"] = "red" if len(reds) == len(yu["markets"]) else best["light"]
+    # 燈號全站統一：green 可進場訊號、orange 注意（多空不明，不建議進場或賣出）、red 賣出訊號
+    best = max(yu["markets"].values(), key=lambda m: order[m["stage"]])
+    yu["stage"] = best["stage"]
+    yu["light"] = best["light"]
     yu["can_enter"] = [m["name"] for m in yu["markets"].values() if m["light"] == "green"]
-    yu["verdict"] = {"green": "可進場（" + "、".join(yu["can_enter"]) + "）", "yellow": "買進區，等訊號確認",
-                     "gray": "觀望", "red": "停止買入"}[yu["light"]]
+    yu["verdict"] = {"green": "可進場（" + "、".join(yu["can_enter"]) + "）", "wait": "買進區，等訊號確認",
+                     "watch": "觀望", "red": "停止買入、逢高調節"}[yu["stage"]]
     yu["hits"] = sum(1 for x in yu["signals"] if x["state"] == "hit")
     return yu
 
@@ -514,7 +524,7 @@ SYSTEM = """你是台股盤勢分析師，為一位每天早上開盤前與下�
   CNN 恐懼貪婪低於 40 可佈建、低於 20 極度恐慌、高於 75 偏貪婪；台股融資維持率接近 150% 是恐慌確認；
   買法是自高點每跌 5% 加碼一次並預設現金投完的目標跌幅（yu.markets 的 target）；反彈後不追價，等跌破前低再加碼；
   現金用完才賣短債，再來才是質押或正 2；主力看費半與那斯達克，台股為輔。
-- yu.markets 各市場的 light 與 verdict 是程式依上述規則算好的結論（green 可進場、yellow 買進區但等確認、gray 觀望、red 停止買入），
+- yu.markets 各市場的 light 與 verdict 是程式依上述規則算好的結論（green 可進場訊號、orange 注意：買進區但等確認或觀望、red 停止買入並逢高調節），
   請照這個結論解讀並說明是哪些指標支持，不要自行改判；景氣燈號、PMI 等資料裡沒有的指標不要提。
 - 這一段是邏輯模擬，請用「依其邏輯」這類說法，不要寫成他本人的發言。
 
@@ -528,6 +538,9 @@ SYSTEM = """你是台股盤勢分析師，為一位每天早上開盤前與下�
 - breadth.rule 是程式判定目前符合第幾條（0 表示都不符合，只是同向），verdict 是對應結論；請照它解讀並說明依據的數字，不要改判。
 - ratio 是上漲家數占全部家數的百分比（ratio_prev 昨日、ratio_avg3／avg5 為 3 日、5 日平均）；
   red／black 是收盤高於／低於開盤的家數，可看出盤中是開低走高還是開高走低；up_limit／down_limit 為漲停／跌停家數。
+- 簡易看法：指數與騰落線最好同步走強或騰落線領先；指數過高而騰落線沒跟上，多半只是拉抬權值股的假突破，上漲空間有限。
+  騰落線本身也可當走勢看：突破前波高點是攻擊、跌破前波低點是走弱（breadth.adl_pos：breakout／breakdown／range）。
+- breadth.light 是燈號：green 低檔背離的可進場訊號、red 高檔背離的賣出訊號、orange 多空不明需注意；請與它一致。
 - breadth.partial 為 true 時歷史還在累積，請說明趨勢判讀僅供參考。欄位為 null 的不要提。
 - 說明目前狀態代表什麼、接下來該觀察什麼訊號；它是輔助指標，可點出需搭配哪一項其他數據（量能、法人、融資）確認。不要給買賣指令。"""
 
