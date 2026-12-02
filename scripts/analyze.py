@@ -192,6 +192,8 @@ def build_breadth(asof=None):
     # 燈號全站統一：低檔背離（6、8）＝綠燈可進場訊號；高檔背離（5、7）＝紅燈賣出訊號；其餘＝橙燈注意
     out["light"] = "green" if rule in (6, 8) else "red" if rule in (5, 7) else "orange"
     out["partial"] = n < 21  # 歷史不足，判讀僅供參考
+    if out["partial"]:  # 歷史不足 21 日時不亮綠燈或紅燈，避免用太短的區間發出進出訊號
+        out["light"] = "orange"
     return out
 
 
