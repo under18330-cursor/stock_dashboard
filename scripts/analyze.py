@@ -250,6 +250,9 @@ def build_summary(twn_rows, names):
     br = build_breadth()
     if br:
         s["breadth"] = br
+    vl = build_vix_lamp()
+    if vl:
+        s["vix_lamp"] = vl
 
     inst = load("institutional.json")
     if inst:
@@ -336,8 +339,7 @@ def build_summary(twn_rows, names):
 # ---------- 游庭澔邏輯模擬 ----------
 # 依 data/yu/rules.json 整理的規則，用現有資料模擬他的判讀；KD 參數 (9,3,3) 為假設值。
 YU_MARKETS = {"TWII": ("台股", "twii_pct", 30), "SOX": ("費半", "soxx_pct", 55)}
-# CNN 門檻：他週誌的說法是低於 40 可佈建，這裡依使用者設定收緊為低於 33 才算情緒確認
-YU_J_BUY, YU_J_STOP, YU_CNN_BUY, YU_CNN_PANIC, YU_CNN_STOP, YU_MR, YU_STEP = 25, 100, 33, 20, 75, 155, 5
+YU_J_BUY, YU_J_STOP, YU_CNN_BUY, YU_CNN_PANIC, YU_CNN_STOP, YU_MR, YU_STEP = 25, 100, 40, 20, 75, 155, 5
 
 
 def weekly_j(rows):
@@ -451,6 +453,25 @@ def yu_text(yu):
     return "【游庭澔邏輯】" + "；".join(parts) + "。" + "；".join(tail) + "。"
 
 
+# ---------- 美股 VIX 燈號 ----------
+VIX_GREEN = 33  # 美股 VIX 收盤高於此值＝市場極度恐慌、波動劇烈，視為可進場訊號（綠燈）；其餘橙燈
+
+
+def build_vix_lamp(asof=None):
+    rows = load("vix_us.json")
+    if asof:
+        rows = [r for r in rows if r["d"] <= asof]
+    if not rows:
+        return None
+    v = rows[-1]["vix"]
+    recent = [r for r in rows[-250:] if r["vix"] > VIX_GREEN]
+    return {"date": rows[-1]["d"], "value": v, "threshold": VIX_GREEN,
+            "light": "green" if v > VIX_GREEN else "orange",
+            "verdict": (f"VIX {v:.1f} 高於 {VIX_GREEN}：市場極度恐慌、波動劇烈，可進場訊號" if v > VIX_GREEN
+                        else f"VIX {v:.1f} 未高於 {VIX_GREEN}：恐慌程度未到進場訊號"),
+            "days_green_1y": len(recent), "last_green": recent[-1]["d"] if recent else None}
+
+
 # ---------- 每日燈號紀錄 ----------
 LAMP_DAYS = 250  # 回推的交易日數
 
@@ -465,6 +486,10 @@ def _lamp_yu(yu):
         if m:
             out.update({pre: m["light"], pre + "_stage": m["stage"], pre + "_j": m["j"], pre + "_dd": m["dd"]})
     return out
+
+
+def _lamp_vix(v):
+    return {"vix": v["light"], "vix_v": v["value"]} if v else {"vix": None, "vix_v": None}
 
 
 def _lamp_adl(b):
@@ -485,12 +510,14 @@ def build_lamp_log(s):
     for d in [r["d"] for r in tw[-LAMP_DAYS:-1]]:
         row = log_.get(d)
         if row is None:
-            row = {"d": d, "twii": round(close[d]), "src": "backfill", **_lamp_yu(build_yu({}, asof=d))}
+            row = {"d": d, "twii": round(close[d]), "src": "backfill"}
             log_[d] = row
-        if row.get("src") == "backfill":
+        if row.get("src") == "backfill":  # 回推列每次依目前規則重算
+            row.update(_lamp_yu(build_yu({}, asof=d)))
+            row.update(_lamp_vix(build_vix_lamp(asof=d)))
             row.update(_lamp_adl(build_breadth(asof=d)))
     log_[today] = {"d": today, "twii": round(close[today]), "src": "live",
-                   **_lamp_yu(s.get("yu")), **_lamp_adl(s.get("breadth"))}
+                   **_lamp_yu(s.get("yu")), **_lamp_vix(s.get("vix_lamp")), **_lamp_adl(s.get("breadth"))}
     out = [log_[k] for k in sorted(log_)]
     save("lamp_log.json", out)
     return out
@@ -573,12 +600,13 @@ SYSTEM = """你是台股盤勢分析師，為一位每天早上開盤前與下�
 - 只使用資料中的數字，不要編造資料裡沒有的事件或新聞。
 - 重點是解讀數字之間的關係（例如價漲量縮、外資現貨買超但期貨空單增加、指數跌而融資增），不要只複述數字。
 - 金額單位為億元新台幣，期貨為口，融資為張；mr 為大盤融資維持率(%)，低於 130% 會被追繳，越接近代表斷頭賣壓風險越高。
+- vix_lamp 是美股 VIX 燈號：收盤高於 33 為 green（市場極度恐慌、波動劇烈的可進場訊號），否則 orange；為 green 時請在【情緒】點出。
 - breadth 為上市股票漲跌家數；adl 是騰落線（每日上漲減下跌家數的累計），只看變動方向。
 - 語氣中性精簡，前面各段總長 250 字左右。這是資訊整理，不是投資建議，不要給買賣指令。
 
 最後另起一段，以【游庭澔邏輯】開頭，80 至 120 字，模擬財經作者游庭澔的資產配置邏輯會怎麼判讀 JSON 裡的 yu 欄位：
 - 他的邏輯：景氣位階決定下多重；週 KD 的 J 值（週乖離）低於 25 是中期回調買點、高於 100 停止買入讓獲利奔跑；
-  CNN 恐懼貪婪低於 33 才算情緒確認（他原本的說法是低於 40，這裡採較嚴格的門檻）、低於 20 極度恐慌、高於 75 偏貪婪；台股融資維持率接近 150% 是恐慌確認；
+  CNN 恐懼貪婪低於 40 可佈建、低於 20 極度恐慌、高於 75 偏貪婪；台股融資維持率接近 150% 是恐慌確認；
   買法是自高點每跌 5% 加碼一次並預設現金投完的目標跌幅（yu.markets 的 target）；反彈後不追價，等跌破前低再加碼；
   現金用完才賣短債，再來才是質押或正 2；主力看費半與那斯達克，台股為輔。
 - yu.markets 各市場的 light 與 verdict 是程式依上述規則算好的結論（green 可進場訊號、orange 注意：買進區但等確認或觀望、red 停止買入並逢高調節），

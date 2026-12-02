@@ -501,6 +501,14 @@ function breadthHead(b, note, mid = '') {
       ${note ? `<span class="tag">${note.source === 'rule-based' ? '規則式摘要' : esc(note.source)}・資料日 ${esc(note.date || '').replaceAll('-', '/')}</span>` : ''}</div>${mid}
     ${note?.text ? `<p>${esc(note.text).replace(/^【(.+?)】/, '<b>【$1】</b>')}</p>` : ''}`;
 }
+function vixAiCard(sum) {
+  const v = sum?.vix_lamp, el = $('#vix-ai');
+  if (!v || !el) return;
+  el.hidden = false;
+  el.innerHTML = `<div class="yu-head"><i class="lamp big ${lampOf(v.light)}" title="${LAMP_ZH[lampOf(v.light)]}"></i><b>美股 VIX 燈號</b>
+      <span class="verdict">${esc(v.verdict)}</span>${v.light === 'green' ? ' 🟢' : ''}
+      <span class="tag">收盤高於 ${v.threshold} 亮綠燈，其餘橙燈・資料日 ${esc(v.date).replaceAll('-', '/')}・近一年亮綠燈 ${v.days_green_1y} 日${v.last_green ? '（最近一次 ' + v.last_green.replaceAll('-', '/') + '）' : ''}</span></div>`;
+}
 function breadthAiCard(sum, com) {
   const b = sum?.breadth, el = $('#breadth-ai');
   if (!b || !el) return;
@@ -599,7 +607,7 @@ function lampLogCard(rows) {
   if (!el) return;
   if (!rows?.length) { el.previousElementSibling?.remove(); el.remove(); return; }
   const STAGE = { green: '可進場', wait: '買進區等確認', watch: '觀望', red: '停止買入' };
-  const TRACKS = [['tw', '游庭澔・台股'], ['sox', '游庭澔・費半'], ['adl', '騰落指標']];
+  const TRACKS = [['tw', '游庭澔・台股'], ['sox', '游庭澔・費半'], ['vix', '美股 VIX'], ['adl', '騰落指標']];
   const N = TRACKS.length;
   const col = { green: css('--yu-buy'), orange: css('--yu-wait'), red: css('--yu-sell') };
   const last = rows[rows.length - 1];
@@ -614,7 +622,7 @@ function lampLogCard(rows) {
     <div class="yu-filters" style="margin-top:10px"><label><input type="radio" name="lampf" value="" checked>全部</label>
       <label><input type="radio" name="lampf" value="green"><i class="lamp green"></i>只看有綠燈的日子</label>
       <label><input type="radio" name="lampf" value="red"><i class="lamp red"></i>只看有紅燈的日子</label></div>
-    <div class="yu-scroll" style="max-height:420px"><table class="yu lamps"><thead><tr><th>日期</th><th>加權收盤</th><th>游庭澔・台股（週J／自高點）</th><th>游庭澔・費半（週J／自高點）</th><th>CNN</th><th>騰落指標</th><th>來源</th></tr></thead><tbody></tbody></table></div>
+    <div class="yu-scroll" style="max-height:420px"><table class="yu lamps"><thead><tr><th>日期</th><th>加權收盤</th><th>游庭澔・台股（週J／自高點）</th><th>游庭澔・費半（週J／自高點）</th><th>CNN</th><th>美股 VIX</th><th>騰落指標</th><th>來源</th></tr></thead><tbody></tbody></table></div>
     <p class="note">燈號：綠＝可進場訊號、橙＝注意（多空不明）、紅＝賣出訊號；灰色空白＝當時沒有資料。「當日」是每次更新當下寫入、之後不再更動的紀錄；「回推」是用現有歷史資料套用目前規則重算的結果，規則調整或歷史資料補齊後會跟著變，不代表當時實際看到的燈號。騰落指標的回推要等漲跌家數歷史補齊。非投資建議。</p>`;
   const legend = $('.legend', el), tb = $('tbody', el);
   const mk = (sel, time) => {
@@ -654,9 +662,9 @@ function lampLogCard(rows) {
   function paint(f) {
     const list = [...rows].reverse().filter((r) => !f || TRACKS.some(([k]) => r[k] === f));
     tb.innerHTML = list.map((r) => `<tr><td class="n">${r.d.replaceAll('-', '/')}</td><td class="n">${fmt(r.twii)}</td>
-      <td>${mkt(r, 'tw')}</td><td>${mkt(r, 'sox')}</td><td class="n">${fmt(r.cnn, 0)}</td>
+      <td>${mkt(r, 'tw')}</td><td>${mkt(r, 'sox')}</td><td class="n">${fmt(r.cnn, 0)}</td><td class="n">${cell(r.vix, fmt(r.vix_v, 1))}</td>
       <td>${cell(r.adl, (r.adl_rule ? `第 ${r.adl_rule} 條・` : '') + esc(r.adl_note || ''))}</td><td><span class="tag">${r.src === 'live' ? '當日' : '回推'}</span></td></tr>`).join('') ||
-      '<tr><td colspan="7" class="tag">沒有符合的日子</td></tr>';
+      '<tr><td colspan="8" class="tag">沒有符合的日子</td></tr>';
   }
   $('.yu-filters', el).addEventListener('change', (e) => paint(e.target.value));
   range(1); show(last.d); paint('');
@@ -921,6 +929,7 @@ function taCard(ta, daily, to) {
     (meta.errors?.length ? `　<span class="err">${meta.errors.length} 個來源更新失敗，詳見後台</span>` : '') : '尚無資料，請先執行後台抓取';
   aiCard(com);
   yuAiCard(sum, com);
+  vixAiCard(sum);
   breadthAiCard(sum, com);
   keys.forEach((k, i) => { if (idx[i]?.length > 2) indexCard($('#indices'), k, idx[i], intra?.[k]); });
   fearCards(sum, twn, cnn, cnnNow, vix, vixUs);
