@@ -94,19 +94,19 @@ table.data td:first-child, table.data th:first-child { text-align: left; }
 .legend.ind { font-size: 11.5px; }
 .chart.tall { height: 360px; }
 /* 游庭澔邏輯模擬 */
-:root { --yu-buy: #12843a; --yu-sell: #d03b3b; --yu-bond: #c77700; --yu-pledge: #7c3aed; --yu-pause: #898781; --yu-wait: #d99a00; --yu-j: #0e8f8f; }
-@media (prefers-color-scheme: dark) { :root { --yu-buy: #35c46a; --yu-sell: #e66767; --yu-bond: #e6a23c; --yu-pledge: #a78bfa; --yu-pause: #898781; --yu-wait: #e6b93c; --yu-j: #3fc6c6; } }
+:root { --yu-buy: #12843a; --yu-sell: #d03b3b; --yu-bond: #c77700; --yu-pledge: #7c3aed; --yu-pause: #898781; --yu-wait: #e07b00; --yu-j: #0e8f8f; }
+@media (prefers-color-scheme: dark) { :root { --yu-buy: #35c46a; --yu-sell: #e66767; --yu-bond: #e6a23c; --yu-pledge: #a78bfa; --yu-pause: #898781; --yu-wait: #f0943a; --yu-j: #3fc6c6; } }
 .yu-ai { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--grid); }
 .yu-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .yu-head .verdict { font-weight: 650; font-size: 15px; }
 .lamp { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--yu-pause); flex: none; }
 .lamp.green { background: var(--yu-buy); box-shadow: 0 0 0 3px color-mix(in srgb, var(--yu-buy) 25%, transparent); }
-.lamp.yellow { background: var(--yu-wait); } .lamp.red { background: var(--yu-sell); }
+.lamp.orange, .lamp.yellow { background: var(--yu-wait); } .lamp.red { background: var(--yu-sell); }
 .lamp.big { width: 16px; height: 16px; }
 .yu-mk { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin-bottom: 8px; }
 .yu-mk .m { background: var(--wash); border-radius: 8px; padding: 8px 10px; border-left: 4px solid var(--yu-pause); }
 .yu-mk .m.green { border-left-color: var(--yu-buy); background: color-mix(in srgb, var(--yu-buy) 12%, transparent); }
-.yu-mk .m.yellow { border-left-color: var(--yu-wait); } .yu-mk .m.red { border-left-color: var(--yu-sell); }
+.yu-mk .m.orange { border-left-color: var(--yu-wait); } .yu-mk .m.red { border-left-color: var(--yu-sell); }
 .yu-mk .m .t { display: flex; align-items: center; gap: 6px; font-weight: 650; }
 .yu-mk .m .d { font-size: 12px; color: var(--ink2); margin-top: 2px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
@@ -133,6 +133,25 @@ table.yu tr { cursor: pointer; }
 table.mini.fw td, table.mini.fw th { text-align: center; padding: 5px 4px; }
 table.mini.fw td:first-child, table.mini.fw th:first-child { text-align: left; white-space: nowrap; }
 table.mini.fw th.cur { outline: 2px solid var(--ink2); outline-offset: -2px; border-radius: 4px; }
+/* 騰落線 */
+.adl-ai { background: var(--wash); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.adl-ai p { margin: 4px 0; color: var(--ink2); }
+.adl-ai details { font-size: 12.5px; color: var(--ink2); margin-top: 6px; }
+.adl-ai summary { cursor: pointer; color: var(--accent); }
+.adl-ai ol { margin: 4px 0; padding-left: 22px; } .adl-ai li { margin: 3px 0; } .adl-ai details p { margin: 6px 0; font-size: 12.5px; } .adl-ai details b { color: var(--ink); }
+.adl-ai li.on { color: var(--ink); font-weight: 650; background: color-mix(in srgb, var(--yu-wait) 22%, transparent); border-radius: 4px; padding: 1px 4px; }
+table.adl-t th, table.adl-t td { text-align: center !important; }
+table.adl-t td { font-size: 15px; font-weight: 650; }
+table.adl-t thead tr:first-child th { background: var(--wash); }
+.pane-t { font-size: 12px; color: var(--ink2); margin: 8px 0 2px; }
+.chart.adl-a { height: 220px; } .chart.adl-b { height: 130px; } .chart.adl-c { height: 220px; }
+/* 每日燈號紀錄 */
+.chart.lamp-a { height: 240px; } .chart.lamp-b { height: 132px; }
+.lamp-strip { position: relative; }
+.lamp-strip .names { position: absolute; left: 4px; top: 0; height: 106px; display: grid; grid-template-rows: repeat(3, 1fr); align-items: center; z-index: 3; pointer-events: none; }
+.lamp-strip .names span { font-size: 11px; color: var(--ink); background: color-mix(in srgb, var(--surface) 78%, transparent); padding: 0 5px; border-radius: 3px; justify-self: start; }
+table.yu.lamps tr { cursor: default; }
+.lamp-strip .names span:nth-child(3) { margin-left: 54px; }
 /* 技術分析分頁 */
 :root { --ma60: #0e8f8f; --ma240: #b0457f; }
 @media (prefers-color-scheme: dark) { :root { --ma60: #3fc6c6; --ma240: #e07ab0; } }

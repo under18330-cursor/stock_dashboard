@@ -104,6 +104,124 @@ def build_twn_fear():
     return rows, names
 
 
+# ---------- 市場廣度（騰落線） ----------
+# ADL 與大盤指數對照的八條研判要點（整理自 MoneyDJ 理財網財經百科「ADL騰落指標」）
+BREADTH_RULES = {
+    1: "指數與騰落線同步上揚並同創新高，續漲的可能性大",
+    2: "指數與騰落線同步下挫並同創新低，後市仍偏弱",
+    3: "指數尚未越過前波高點，騰落線已先創新高，上漲動能充沛，指數有機會跟進創高",
+    4: "指數尚未跌破前波低點，騰落線已先創新低，下跌力道強，指數有機會跟著破底",
+    5: "負背離：指數仍在上揚，騰落線卻下滑，個股跌多漲少，是回檔前的徵兆",
+    6: "正背離：指數仍在下挫，騰落線卻翻升，多數個股已回穩，是回升前的徵兆",
+    7: "指數已越過前波高點，騰落線卻未過前高，反彈力道不足，有作頭的可能",
+    8: "指數已跌破前波低點，騰落線卻未破前低，抗跌力道轉強，有打底的可能",
+}
+
+
+def build_breadth(asof=None):
+    """上市漲跌家數與騰落線的判讀。asof 給定日期時只用該日（含）以前的資料。"""
+    adl = load("adl.json")
+    if asof:
+        adl = [r for r in adl if r["d"] <= asof]
+    if len(adl) < 2 or (asof and adl[-1]["d"] != asof):
+        return None
+    for r in adl:  # 上漲家數／全部家數（舊資料列沒有這欄時在這裡補算）
+        tot = r["up"] + r["down"] + (r.get("flat") or 0)
+        r["ratio"] = round(r["up"] / tot * 100, 2) if tot else None
+    b, n = adl[-1], len(adl)
+    ratios = [r["ratio"] for r in adl if r["ratio"] is not None]
+    avg = lambda k: rnd(sum(ratios[-k:]) / k, 2) if len(ratios) >= k else None
+    out = {"date": b["d"], "days": n, "since": adl[0]["d"],
+           "up": b["up"], "down": b["down"], "flat": b.get("flat"),
+           "up_limit": b.get("up_limit"), "down_limit": b.get("down_limit"),
+           "red": b.get("red"), "black": b.get("black"), "net": b["net"],
+           "ratio": b.get("ratio"), "ratio_prev": adl[-2].get("ratio"), "ratio_avg3": avg(3), "ratio_avg5": avg(5),
+           "adl": b["adl"], "adl_chg5d": b["adl"] - adl[-6]["adl"] if n > 5 else None,
+           "adl_chg20d": b["adl"] - adl[-21]["adl"] if n > 20 else None}
+    # 依 ADL 與加權指數的相對位置套用八條研判要點（見 BREADTH_RULES）
+    close = {r["d"]: r["c"] for r in load("index_TWII.json")}
+    base = adl[0]["adl"] - adl[0]["net"]  # 回推時讓累計值從 0 起算，不影響方向與高低點比較
+    pts = [(close[r["d"]], r["adl"] - base) for r in adl if r["d"] in close]
+    w = min(20, len(pts) - 1)          # 看方向的天數
+    out["window"] = w
+    rule, tone = 0, "neutral"
+    if w >= 5 and b["d"] in close:
+        di = pts[-1][0] / pts[-1 - w][0] - 1
+        da = pts[-1][1] - pts[-1 - w][1]
+        out["index_chg"], out["adl_chg"] = rnd(di * 100, 2), da
+        # 前波高低點：近 60 日（不含最近 5 日）的指數與 ADL 極值；歷史不足 20 日時不做這項比較
+        prior = pts[-60:-5]
+        if len(pts) >= 20 and len(prior) >= 10:
+            ih, il = max(p[0] for p in prior), min(p[0] for p in prior)
+            ah, al = max(p[1] for p in prior), min(p[1] for p in prior)
+            ci, ca = pts[-1]
+            out["vs_prior"] = {"index_new_high": ci > ih, "index_new_low": ci < il,
+                               "adl_new_high": ca > ah, "adl_new_low": ca < al, "lookback": len(prior),
+                               "adl_prior_high": ah, "adl_prior_low": al}
+            # 把騰落線本身當走勢看：突破前波高點＝攻擊，跌破前波低點＝走弱
+            out["adl_pos"] = "breakout" if ca > ah else "breakdown" if ca < al else "range"
+            if ci > ih and ca > ah:
+                rule = 1
+            elif ci < il and ca < al:
+                rule = 2
+            elif ci > ih and ca <= ah:
+                rule = 7
+            elif ci < il and ca >= al:
+                rule = 8
+            elif ca > ah and ci <= ih and di > 0:
+                rule = 3
+            elif ca < al and ci >= il and di < 0:
+                rule = 4
+        if not rule:
+            if di > 0 and da < 0:
+                rule = 5
+            elif di < 0 and da > 0:
+                rule = 6
+            elif di > 0:
+                rule, tone = 0, "bull"
+            else:
+                rule, tone = 0, "bear"
+    if rule:
+        tone = "bull" if rule in (1, 3, 6, 8) else "bear"
+        verdict = BREADTH_RULES[rule]
+    elif w < 5:
+        verdict = "資料累積中，暫不判讀趨勢"
+    else:
+        verdict = ("指數與騰落線同步走高，尚未同創新高" if tone == "bull" else "指數與騰落線同步走低，尚未同創新低")
+    out["rule"], out["tone"], out["verdict"] = rule, tone, verdict
+    # 燈號全站統一：低檔背離（6、8）＝綠燈可進場訊號；高檔背離（5、7）＝紅燈賣出訊號；其餘＝橙燈注意
+    out["light"] = "green" if rule in (6, 8) else "red" if rule in (5, 7) else "orange"
+    out["partial"] = n < 21  # 歷史不足，判讀僅供參考
+    if out["partial"]:  # 歷史不足 21 日時不亮綠燈或紅燈，避免用太短的區間發出進出訊號
+        out["light"] = "orange"
+    return out
+
+
+def breadth_text(b):
+    """規則式的騰落指標判讀（AI 未提供時使用）。"""
+    if not b:
+        return ""
+    r = b.get("ratio")
+    lvl = ("幾乎全面上漲" if r >= 85 else "多數個股上漲" if r >= 55 else "漲跌家數相當" if r > 45
+           else "多數個股下跌" if r > 15 else "幾乎全面下跌") if r is not None else ""
+    t = f"【騰落指標】上市上漲 {b['up']:,} 家、下跌 {b['down']:,} 家，上漲比例 {r:.1f}%，{lvl}"
+    if b.get("ratio_avg5") is not None:
+        t += f"；5 日平均 {b['ratio_avg5']:.1f}%" + ("，短線買盤擴散" if b["ratio_avg5"] >= 55 else "，短線賣壓較廣" if b["ratio_avg5"] <= 45 else "")
+    t += "。"
+    if b.get("up_limit") is not None:
+        t += f"漲停 {b['up_limit']} 家、跌停 {b['down_limit']} 家。"
+    if b.get("index_chg") is not None:
+        t += f"近 {b['window']} 日加權指數 {b['index_chg']:+.1f}%、騰落線 {b['adl_chg']:+,}。"
+    t += (f"符合研判要點第 {b['rule']} 條：" if b.get("rule") else "") + b["verdict"] + "。"
+    pos = {"breakout": "騰落線已突破前波高點，屬攻擊走勢", "breakdown": "騰落線已跌破前波低點，走勢轉弱",
+           "range": "騰落線仍在前波高低點之間"}.get(b.get("adl_pos"))
+    if pos:
+        t += pos + "。"
+    if b.get("partial"):
+        t += f"騰落線自 {b['since']} 起累計僅 {b['days']} 日，判讀僅供參考。"
+    return t
+
+
 # ---------- 重點摘要 ----------
 def build_summary(twn_rows, names):
     s = {"generated": dt.datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "indices": {}}
@@ -128,6 +246,10 @@ def build_summary(twn_rows, names):
         s["turnover"] = {"date": to[-1]["d"], "amt": a[-1], "prev": a[-2],
                          "avg5": rnd(sum(a[-5:]) / 5), "avg20": rnd(sum(a[-20:]) / 20),
                          "vs_avg20": chg(a[-1], sum(a[-20:]) / 20)}
+
+    br = build_breadth()
+    if br:
+        s["breadth"] = br
 
     inst = load("institutional.json")
     if inst:
@@ -214,7 +336,8 @@ def build_summary(twn_rows, names):
 # ---------- 游庭澔邏輯模擬 ----------
 # 依 data/yu/rules.json 整理的規則，用現有資料模擬他的判讀；KD 參數 (9,3,3) 為假設值。
 YU_MARKETS = {"TWII": ("台股", "twii_pct", 30), "SOX": ("費半", "soxx_pct", 55)}
-YU_J_BUY, YU_J_STOP, YU_CNN_BUY, YU_CNN_PANIC, YU_CNN_STOP, YU_MR, YU_STEP = 25, 100, 40, 20, 75, 155, 5
+# CNN 門檻：他週誌的說法是低於 40 可佈建，這裡依使用者設定收緊為低於 33 才算情緒確認
+YU_J_BUY, YU_J_STOP, YU_CNN_BUY, YU_CNN_PANIC, YU_CNN_STOP, YU_MR, YU_STEP = 25, 100, 33, 20, 75, 155, 5
 
 
 def weekly_j(rows):
@@ -238,7 +361,8 @@ def weekly_j(rows):
     return out
 
 
-def build_yu(s):
+def build_yu(s, asof=None):
+    """asof 給定日期時，只用該日（含）以前的資料重算，用來回推歷史燈號。"""
     rules = load("yu/rules.json", {})
     targets = {}
     for r in rules.get("rules", []):
@@ -246,10 +370,15 @@ def build_yu(s):
             targets = r.get("thresholds") or {}
     cnn = (s.get("cnn") or {}).get("score")
     mr = ((s.get("margin") or {}).get("tse") or {}).get("mr")
+    if asof:
+        past = [r["score"] for r in load("cnn_fear_greed.json") if r["d"] <= asof]
+        cnn, mr = (past[-1] if past else None), None
     yu = {"cnn": cnn, "mr": mr, "markets": {}, "signals": []}
-    order = {"red": 3, "green": 2, "yellow": 1, "gray": 0}
+    order = {"green": 3, "wait": 2, "watch": 1, "red": 0}
     for key, (name, tkey, tdef) in YU_MARKETS.items():
         rows = load(f"index_{key}.json")
+        if asof:
+            rows = [r for r in rows if r["d"] <= asof]
         if len(rows) < 60:
             continue
         js = weekly_j(rows)
@@ -270,17 +399,17 @@ def build_yu(s):
         elif zone and step >= 1 and step >= max_step:
             light, verdict = "green", f"可進場：跌幅達第 {step} 個 5% 級距，依跌幅分批加碼"
         elif zone and step >= 1:
-            light, verdict = "yellow", f"買進區但已自低點反彈，不追價；收盤跌破前低 {lo['c']:,.0f} 再加碼"
+            light, verdict = "wait", f"買進區但已自低點反彈，不追價；收盤跌破前低 {lo['c']:,.0f} 再加碼"
         elif j < YU_J_BUY:
-            light, verdict = "yellow", "週乖離到位但情緒或跌幅未確認，只小量"
+            light, verdict = "wait", "週乖離到位但情緒或跌幅未確認，只小量"
         else:
-            light, verdict = "gray", "未到週乖離買點，觀望"
+            light, verdict = "watch", "未到週乖離買點，觀望"
         yu["markets"][key] = {
             "name": name, "date": rows[-1]["d"], "close": close, "j": j, "j_prev": prev[-1] if prev else None,
             "high": hi["c"], "high_date": hi["d"], "low": lo["c"], "low_date": lo["d"],
             "dd": round(dd, 1), "max_dd": round(max_dd, 1), "step": step, "max_step": max_step,
             "target": target, "progress": round(min(100, -dd / target * 100)) if target else None,
-            "light": light, "verdict": verdict}
+            "stage": light, "light": light if light in ("green", "red") else "orange", "verdict": verdict}
         yu["signals"].append({"label": f"{name}週 J 值", "value": f"{j:.1f}", "rule": f"< {YU_J_BUY} 買點／> {YU_J_STOP} 停買",
                               "state": "hit" if j < YU_J_BUY else "stop" if j > YU_J_STOP else "off"})
         yu["signals"].append({"label": f"{name}自高點跌幅", "value": f"{dd:.1f}%",
@@ -294,12 +423,13 @@ def build_yu(s):
     if mr is not None:
         yu["signals"].append({"label": "台股融資維持率", "value": f"{mr:.1f}%", "rule": f"接近 150%（≤ {YU_MR}%）為恐慌確認",
                               "state": "hit" if mr <= YU_MR else "off"})
-    best = max(yu["markets"].values(), key=lambda m: order[m["light"]] if m["light"] != "red" else -1)
-    reds = [m for m in yu["markets"].values() if m["light"] == "red"]
-    yu["light"] = "red" if len(reds) == len(yu["markets"]) else best["light"]
+    # 燈號全站統一：green 可進場訊號、orange 注意（多空不明，不建議進場或賣出）、red 賣出訊號
+    best = max(yu["markets"].values(), key=lambda m: order[m["stage"]])
+    yu["stage"] = best["stage"]
+    yu["light"] = best["light"]
     yu["can_enter"] = [m["name"] for m in yu["markets"].values() if m["light"] == "green"]
-    yu["verdict"] = {"green": "可進場（" + "、".join(yu["can_enter"]) + "）", "yellow": "買進區，等訊號確認",
-                     "gray": "觀望", "red": "停止買入"}[yu["light"]]
+    yu["verdict"] = {"green": "可進場（" + "、".join(yu["can_enter"]) + "）", "wait": "買進區，等訊號確認",
+                     "watch": "觀望", "red": "停止買入、逢高調節"}[yu["stage"]]
     yu["hits"] = sum(1 for x in yu["signals"] if x["state"] == "hit")
     return yu
 
@@ -314,11 +444,56 @@ def yu_text(yu):
     tail = []
     if yu.get("cnn") is not None:
         c = yu["cnn"]
-        tail.append(f"CNN {c:.0f}" + ("，極度恐慌" if c < YU_CNN_PANIC else "，低於 40 情緒確認" if c < YU_CNN_BUY
+        tail.append(f"CNN {c:.0f}" + ("，極度恐慌" if c < YU_CNN_PANIC else f"，低於 {YU_CNN_BUY} 情緒確認" if c < YU_CNN_BUY
                                        else "，偏貪婪" if c > YU_CNN_STOP else "，情緒未到佈建區"))
     if yu.get("mr") is not None:
         tail.append(f"融資維持率 {yu['mr']:.1f}%" + ("，接近 150% 恐慌水位" if yu["mr"] <= YU_MR else "，未到 150% 恐慌水位"))
     return "【游庭澔邏輯】" + "；".join(parts) + "。" + "；".join(tail) + "。"
+
+
+# ---------- 每日燈號紀錄 ----------
+LAMP_DAYS = 250  # 回推的交易日數
+
+
+def _lamp_yu(yu):
+    out = {"cnn": None}
+    if not yu:
+        return out
+    out["cnn"] = rnd(yu.get("cnn"), 1)
+    for key, pre in (("TWII", "tw"), ("SOX", "sox")):
+        m = yu["markets"].get(key)
+        if m:
+            out.update({pre: m["light"], pre + "_stage": m["stage"], pre + "_j": m["j"], pre + "_dd": m["dd"]})
+    return out
+
+
+def _lamp_adl(b):
+    if not b:
+        return {"adl": None, "adl_rule": None, "adl_note": None}
+    return {"adl": b["light"], "adl_rule": b["rule"], "adl_note": b["verdict"] + ("（歷史不足，僅供參考）" if b.get("partial") else "")}
+
+
+def build_lamp_log(s):
+    """data/lamp_log.json：每個交易日一列的燈號。當日由每次更新寫入（src=live，之後不再改）；
+    過去的日期用現有歷史資料與目前的規則回推（src=backfill），騰落線歷史補齊後回推列的騰落欄會跟著重算。"""
+    tw = load("index_TWII.json")
+    if not tw:
+        return []
+    close = {r["d"]: r["c"] for r in tw}
+    log_ = {r["d"]: r for r in load("lamp_log.json")}
+    today = tw[-1]["d"]
+    for d in [r["d"] for r in tw[-LAMP_DAYS:-1]]:
+        row = log_.get(d)
+        if row is None:
+            row = {"d": d, "twii": round(close[d]), "src": "backfill", **_lamp_yu(build_yu({}, asof=d))}
+            log_[d] = row
+        if row.get("src") == "backfill":
+            row.update(_lamp_adl(build_breadth(asof=d)))
+    log_[today] = {"d": today, "twii": round(close[today]), "src": "live",
+                   **_lamp_yu(s.get("yu")), **_lamp_adl(s.get("breadth"))}
+    out = [log_[k] for k in sorted(log_)]
+    save("lamp_log.json", out)
+    return out
 
 
 # ---------- 短評 ----------
@@ -398,16 +573,33 @@ SYSTEM = """你是台股盤勢分析師，為一位每天早上開盤前與下�
 - 只使用資料中的數字，不要編造資料裡沒有的事件或新聞。
 - 重點是解讀數字之間的關係（例如價漲量縮、外資現貨買超但期貨空單增加、指數跌而融資增），不要只複述數字。
 - 金額單位為億元新台幣，期貨為口，融資為張；mr 為大盤融資維持率(%)，低於 130% 會被追繳，越接近代表斷頭賣壓風險越高。
+- breadth 為上市股票漲跌家數；adl 是騰落線（每日上漲減下跌家數的累計），只看變動方向。
 - 語氣中性精簡，前面各段總長 250 字左右。這是資訊整理，不是投資建議，不要給買賣指令。
 
 最後另起一段，以【游庭澔邏輯】開頭，80 至 120 字，模擬財經作者游庭澔的資產配置邏輯會怎麼判讀 JSON 裡的 yu 欄位：
 - 他的邏輯：景氣位階決定下多重；週 KD 的 J 值（週乖離）低於 25 是中期回調買點、高於 100 停止買入讓獲利奔跑；
-  CNN 恐懼貪婪低於 40 可佈建、低於 20 極度恐慌、高於 75 偏貪婪；台股融資維持率接近 150% 是恐慌確認；
+  CNN 恐懼貪婪低於 33 才算情緒確認（他原本的說法是低於 40，這裡採較嚴格的門檻）、低於 20 極度恐慌、高於 75 偏貪婪；台股融資維持率接近 150% 是恐慌確認；
   買法是自高點每跌 5% 加碼一次並預設現金投完的目標跌幅（yu.markets 的 target）；反彈後不追價，等跌破前低再加碼；
   現金用完才賣短債，再來才是質押或正 2；主力看費半與那斯達克，台股為輔。
-- yu.markets 各市場的 light 與 verdict 是程式依上述規則算好的結論（green 可進場、yellow 買進區但等確認、gray 觀望、red 停止買入），
+- yu.markets 各市場的 light 與 verdict 是程式依上述規則算好的結論（green 可進場訊號、orange 注意：買進區但等確認或觀望、red 停止買入並逢高調節），
   請照這個結論解讀並說明是哪些指標支持，不要自行改判；景氣燈號、PMI 等資料裡沒有的指標不要提。
-- 這一段是邏輯模擬，請用「依其邏輯」這類說法，不要寫成他本人的發言。"""
+- 這一段是邏輯模擬，請用「依其邏輯」這類說法，不要寫成他本人的發言。
+
+再另起一段，以【騰落指標】開頭，80 至 120 字，只根據 JSON 的 breadth 欄位解讀市場廣度，給讀者看盤指引：
+- 騰落線（ADL）＝前一日 ADL ＋ 當日上漲家數 − 當日下跌家數，平盤不計；每檔股票不論大小都算一票。
+  起算點不同數值就不同，所以只看走勢方向與加權指數的對照，不看數值大小。
+- 研判要點共八條：(1) 兩者同漲且同創新高，續漲機率大；(2) 兩者同跌且同創新低，後市仍弱；
+  (3) 指數未過前高而 ADL 先創高，指數有創高潛力；(4) 指數未破前低而 ADL 先破底，指數有破底可能；
+  (5) 指數漲、ADL 跌（負背離），個股跌多漲少，是回檔前兆；(6) 指數跌、ADL 升（正背離），多數個股回穩，是回升前兆；
+  (7) 指數過前高而 ADL 未過前高，有作頭可能；(8) 指數破前低而 ADL 未破前低，有打底可能。
+- breadth.rule 是程式判定目前符合第幾條（0 表示都不符合，只是同向），verdict 是對應結論；請照它解讀並說明依據的數字，不要改判。
+- ratio 是上漲家數占全部家數的百分比（ratio_prev 昨日、ratio_avg3／avg5 為 3 日、5 日平均）；
+  red／black 是收盤高於／低於開盤的家數，可看出盤中是開低走高還是開高走低；up_limit／down_limit 為漲停／跌停家數。
+- 簡易看法：指數與騰落線最好同步走強或騰落線領先；指數過高而騰落線沒跟上，多半只是拉抬權值股的假突破，上漲空間有限。
+  騰落線本身也可當走勢看：突破前波高點是攻擊、跌破前波低點是走弱（breadth.adl_pos：breakout／breakdown／range）。
+- breadth.light 是燈號：green 低檔背離的可進場訊號、red 高檔背離的賣出訊號、orange 多空不明需注意；請與它一致。
+- breadth.partial 為 true 時歷史還在累積，請說明趨勢判讀僅供參考。欄位為 null 的不要提。
+- 說明目前狀態代表什麼、接下來該觀察什麼訊號；它是輔助指標，可點出需搭配哪一項其他數據（量能、法人、融資）確認。不要給買賣指令。"""
 
 
 def ai_comment(s):
@@ -455,6 +647,10 @@ def ai_comment(s):
 def main():
     twn_rows, names = build_twn_fear()
     s = build_summary(twn_rows, names)
+    try:
+        build_lamp_log(s)
+    except Exception as e:  # 燈號紀錄失敗不影響短評
+        log(f"  !! lamp_log failed: {e}")
     ai = None if "--no-ai" in sys.argv else ai_comment(s)
     if ai:
         headline, body, model = ai
@@ -471,11 +667,31 @@ def main():
             keep.append(line)
     body = "\n".join(keep).strip()
     yu_par = yu_par or yu_text(s.get("yu"))
+    # 【騰落指標】同樣獨立成欄位。盤中不呼叫 AI 時，同一資料日沿用先前 AI 寫的內容
+    br, br_par = s.get("breadth"), ""
+    keep = []
+    for line in body.split("\n"):
+        if line.strip().startswith("【騰落指標】"):
+            br_par = line.strip()
+        else:
+            keep.append(line)
+    body = "\n".join(keep).strip()
+    breadth = None
+    if br:
+        old = (load("commentary.json", {}) or {}).get("breadth") or {}
+        if br_par:
+            breadth = {"date": br["date"], "source": source, "text": br_par}
+        elif old.get("date") == br["date"] and old.get("source", "").startswith("Claude"):
+            breadth = old
+        else:
+            breadth = {"date": br["date"], "source": "rule-based", "text": breadth_text(br)}
     now = dt.datetime.now(TW)
     c = {"generated": now.strftime("%Y-%m-%d %H:%M"), "source": source,
          "headline": headline, "body": body}
     if yu_par:
         c["yu"] = yu_par
+    if breadth:
+        c["breadth"] = breadth
     save("commentary.json", c)
     # 歷史紀錄：每天上午/下午各留一筆
     slot = now.strftime("%Y-%m-%d ") + ("AM" if now.hour < 12 else "PM")

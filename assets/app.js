@@ -483,6 +483,185 @@ function fxCard(us, fx) {
   });
 }
 
+/* ---------- 市場廣度：騰落線 ---------- */
+const BREADTH_RULES = [
+  '指數與騰落線同步上揚並同創新高：續漲的可能性大。',
+  '指數與騰落線同步下挫並同創新低：後市仍偏弱。',
+  '指數尚未越過前波高點，騰落線已先創新高：上漲動能充沛，指數有機會跟進創高。',
+  '指數尚未跌破前波低點，騰落線已先創新低：下跌力道強，指數有機會跟著破底。',
+  '負背離：指數仍在上揚，騰落線卻由高檔下滑。個股跌多漲少，是回檔前的徵兆。',
+  '正背離：指數仍在下挫，騰落線卻由低檔翻升。多數個股已回穩，是回升前的徵兆。',
+  '指數反彈越過前波高點，騰落線卻未過前高：反彈力道不足，有作頭的可能。',
+  '指數回跌破前波低點，騰落線卻未破前低：抗跌力道轉強，有打底的可能。',
+];
+// 騰落指標短評的標題列與內文（AI 短評卡片與騰落線卡片共用）
+function breadthHead(b, note, mid = '') {
+  return `<div class="yu-head"><i class="lamp big ${lampOf(b?.light)}" title="${LAMP_ZH[lampOf(b?.light)]}"></i><b>騰落指標短評</b>
+      <span class="verdict">${esc(b?.verdict || '尚無判讀')}</span>${b?.light === 'green' ? ' 🟢' : ''}${b?.partial ? '<span class="tag">歷史累積中，僅供參考</span>' : ''}
+      ${note ? `<span class="tag">${note.source === 'rule-based' ? '規則式摘要' : esc(note.source)}・資料日 ${esc(note.date || '').replaceAll('-', '/')}</span>` : ''}</div>${mid}
+    ${note?.text ? `<p>${esc(note.text).replace(/^【(.+?)】/, '<b>【$1】</b>')}</p>` : ''}`;
+}
+function breadthAiCard(sum, com) {
+  const b = sum?.breadth, el = $('#breadth-ai');
+  if (!b || !el) return;
+  el.hidden = false;
+  el.innerHTML = breadthHead(b, com?.breadth, `<div class="chips">
+    <span class="chip">上漲比例 <b>${fmt(b.ratio, 1)}%</b></span>
+    <span class="chip">5 日平均 <b>${b.ratio_avg5 == null ? '—' : fmt(b.ratio_avg5, 1) + '%'}</b></span>
+    <span class="chip">上漲／下跌 <b>${fmt(b.up)}／${fmt(b.down)}</b> 家</span>
+    <span class="chip">漲停／跌停 <b>${fmt(b.up_limit)}／${fmt(b.down_limit)}</b> 家</span>
+    <a class="chip" href="#adl" style="text-decoration:none">看騰落線圖表 ↓</a></div>`);
+}
+function adlCard(adl, twDaily, sum, com) {
+  const el = $('#adl');
+  if (!el) return;
+  if (!adl?.length) { el.previousElementSibling?.remove(); el.remove(); return; }
+  adl.forEach((r) => { const t = r.up + r.down + (r.flat || 0); r.ratio = t ? r.up / t * 100 : null; });
+  const last = adl[adl.length - 1], prev = adl[adl.length - 2], n = adl.length;
+  const avg = (k) => n >= k ? adl.slice(-k).reduce((a, r) => a + r.ratio, 0) / k : null;
+  const pc = (x) => x == null ? '—' : `<span class="${x >= 50 ? 'up' : 'down'}">${fmt(x, 2)}</span>`;
+  const b = sum?.breadth, note = com?.breadth;
+  const ohlc = new Map((twDaily || []).map((r) => [r.d, r]));
+  const days = adl.filter((r) => ohlc.has(r.d));
+  const by = new Map(days.map((r) => [r.d, r]));
+  el.innerHTML = `
+    <div class="card-head"><h2>騰落線 Advance-Decline Line（上市股票）</h2><span class="tag">資料日 ${last.d.replaceAll('-', '/')}</span></div>
+    <div class="adl-ai">
+      ${breadthHead(b, note)}
+      <details><summary>怎麼看這個指標</summary>
+        <p><b>算法</b>：今日騰落線＝昨日騰落線＋上漲家數−下跌家數，平盤不計。每檔股票不論股本大小都算一票，只看漲或跌、不看漲跌幅。起算日不同數值就不同，所以看的是走勢方向，不是數值大小。</p>
+        <p><b>與加權指數對照的八條研判要點</b>${b?.rule ? `（目前符合第 ${b.rule} 條，已標示）` : ''}：</p>
+        <ol>${BREADTH_RULES.map((t, k) => `<li${b?.rule === k + 1 ? ' class="on"' : ''}>${t}</li>`).join('')}</ol>
+        <p><b>簡易看法（初階）</b>：加權指數和騰落線最好同時走強，或由騰落線領先。指數創高但騰落線沒跟上，通常是只拉特定權值股造成的假突破，多數股票其實沒走強，上漲空間有限，之後容易修正。</p>
+        <p><b>簡易看法（進階）</b>：把騰落線本身當成走勢圖來看。突破前波高點是攻擊，跌破前波低點是走弱；回檔到前波高點附近有支撐，反彈到前波低點附近有壓力。整理突破、頭肩底、M 頭等型態同樣適用。圖上的虛線就是前波高點與低點。</p>
+        <p><b>用途</b>：判斷市場氣氛，避免被加權指數誤導，也能知道此時選股是否容易選到強勢股。</p>
+        <p><b>燈號</b>：綠＝低檔背離（第 6、8 條），可進場訊號；紅＝高檔背離（第 5、7 條），賣出訊號；橙＝其餘情況，多空不明或只是順勢，不建議據此進場或賣出。</p>
+        <p><b>表格欄位</b>：上漲比例＝上漲家數／全部家數，高於 50% 代表當天多數個股上漲，3 日、5 日平均用來看廣度在擴散還是收斂；紅 K／黑 K 是收盤高於／低於開盤的家數，可分辨開低走高還是開高走低。</p>
+        <p><b>限制</b>：加權指數由大型權值股主導，騰落線則每檔等權，兩者可能長時間不同步。它是輔助指標，宜搭配量能、籌碼等數據一起看。「前波高低點」以近 60 個交易日（不含最近 5 日）的極值認定。</p>
+        <p class="tag">八條研判要點整理自 MoneyDJ 理財網財經百科「ADL騰落指標」；簡易看法整理自玩股網的騰落線教學文；背離的概念另參考 TradingView 說明文件。</p>
+      </details>
+    </div>
+    <div class="xscroll"><table class="mini adl-t"><thead>
+      <tr><th colspan="4">上漲比例（%）</th><th colspan="6">家數</th></tr>
+      <tr><th>今日</th><th>昨日</th><th>3日平均</th><th>5日平均</th><th>上漲</th><th>漲停</th><th>紅K</th><th>下跌</th><th>跌停</th><th>黑K</th></tr></thead>
+      <tbody><tr><td>${pc(last.ratio)}</td><td>${pc(prev?.ratio)}</td><td>${pc(avg(3))}</td><td>${pc(avg(5))}</td>
+        <td class="up">${fmt(last.up)}</td><td class="up">${fmt(last.up_limit)}</td><td class="up">${fmt(last.red)}</td>
+        <td class="down">${fmt(last.down)}</td><td class="down">${fmt(last.down_limit)}</td><td class="down">${fmt(last.black)}</td></tr></tbody></table></div>
+    <div class="card-head" style="margin:6px 0 0"><div class="legend"></div><div class="tabs range"></div></div>
+    <div class="pane-t">騰落線</div><div class="chart adl-a"></div>
+    <div class="pane-t">淨上漲家數（上漲 − 下跌）</div><div class="chart adl-b"></div>
+    <div class="pane-t">加權指數</div><div class="chart adl-c"></div>
+    <p class="note">上漲比例＝上漲家數／全部家數，比例愈高代表當天上漲的個股愈多。範圍為上市股票（不含 ETF、權證），漲跌與漲跌停家數取自臺灣證券交易所每日收盤行情，紅 K／黑 K 由個股開收盤價計算。騰落線自 ${adl[0].d.replaceAll('-', '/')} 起累計，歷史仍在回補時數值基準會變動。</p>`;
+  const legend = $('.legend', el);
+  const pf = { type: 'custom', minMove: 1, formatter: (x) => fmt(x, 0) };
+  const mk = (sel, time) => {
+    const c = makeChart($(sel, el));
+    c.applyOptions({ timeScale: { visible: time, borderColor: css('--axis') }, rightPriceScale: { minimumWidth: 72, borderColor: css('--axis') } });
+    return c;
+  };
+  const cA = mk('.adl-a', false), cB = mk('.adl-b', false), cC = mk('.adl-c', true);
+  const sA = cA.addLineSeries({ color: css('--up'), lineWidth: 2, priceLineVisible: false, priceFormat: pf });
+  sA.setData(days.map((r) => ({ time: r.d, value: r.adl })));
+  // 前波高低點：近 60 個交易日（不含最近 5 日）的騰落線極值，與 analyze.py 的認定一致
+  const prior = days.slice(-60, -5).map((r) => r.adl);
+  let posTxt = '';
+  if (days.length >= 20 && prior.length >= 10) {
+    const hi = Math.max(...prior), lo = Math.min(...prior);
+    sA.createPriceLine({ price: hi, color: css('--muted'), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '前波高' });
+    sA.createPriceLine({ price: lo, color: css('--muted'), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '前波低' });
+    posTxt = last.adl > hi ? '已突破前波高點（攻擊）' : last.adl < lo ? '已跌破前波低點（走弱）' : `在前波高低點之間（高 ${fmt(hi)}／低 ${fmt(lo)}）`;
+  }
+  $('.pane-t', el).textContent = '騰落線' + (posTxt ? '：' + posTxt : '');
+  const sB = cB.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false, priceFormat: pf });
+  sB.setData(days.map((r) => ({ time: r.d, value: r.net, color: r.net >= 0 ? css('--up') : css('--down') })));
+  const sC = cC.addCandlestickSeries({ ...candleOpts(), priceFormat: pf });
+  sC.setData(days.map((r) => { const k = ohlc.get(r.d); return { time: r.d, open: k.o, high: k.h, low: k.l, close: k.c }; }));
+  const all = [cA, cB, cC];
+  let lock = false;
+  all.forEach((c) => c.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+    if (lock || !r) return;
+    lock = true; all.forEach((o) => { if (o !== c) o.timeScale().setVisibleLogicalRange(r); }); lock = false;
+  }));
+  const tkey = (t) => typeof t === 'string' ? t : `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
+  const show = (d) => {
+    const r = by.get(d) || last, k = ohlc.get(r.d);
+    legend.innerHTML = `<b>${r.d.replaceAll('-', '/')}</b>　騰落線 <b>${fmt(r.adl)}</b>　淨上漲 <b class="${cls(r.net)}">${sgn(r.net)}</b> 家　上漲比例 <b>${fmt(r.ratio, 1)}%</b>　加權 <b>${fmt(k?.c, 0)}</b>`;
+  };
+  all.forEach((c) => c.subscribeCrosshairMove((p) => show(p.time ? tkey(p.time) : last.d)));
+  const range = (i) => all.forEach((c) => showLast(c, i === 0 ? 125 : 250, days.length));
+  tabs($('.tabs.range', el), ['6個月', '1年'], range);
+  range(0); show(last.d);
+}
+
+/* ---------- 每日燈號紀錄 ---------- */
+function lampLogCard(rows) {
+  const el = $('#lamps');
+  if (!el) return;
+  if (!rows?.length) { el.previousElementSibling?.remove(); el.remove(); return; }
+  const STAGE = { green: '可進場', wait: '買進區等確認', watch: '觀望', red: '停止買入' };
+  const TRACKS = [['tw', '游庭澔・台股'], ['sox', '游庭澔・費半'], ['adl', '騰落指標']];
+  const N = TRACKS.length;
+  const col = { green: css('--yu-buy'), orange: css('--yu-wait'), red: css('--yu-sell') };
+  const last = rows[rows.length - 1];
+  const count = (k, v) => rows.filter((r) => r[k] === v).length;
+  el.innerHTML = `
+    <div class="card-head"><h2>每日燈號紀錄</h2><span class="tag">${rows[0].d.replaceAll('-', '/')} – ${last.d.replaceAll('-', '/')}・${rows.length} 個交易日</span></div>
+    <div class="tiles">${TRACKS.map(([k, n]) => tile(n, `<i class="lamp ${lampOf(last[k])}" style="margin-right:6px"></i>${last[k] ? LAMP_ZH[lampOf(last[k])].slice(0, 2) : '—'}`, '',
+      `綠 ${count(k, 'green')} 日／紅 ${count(k, 'red')} 日`)).join('')}</div>
+    <div class="card-head" style="margin:6px 0 0"><div class="legend"></div><div class="tabs range"></div></div>
+    <div class="pane-t">加權指數</div><div class="chart lamp-a"></div>
+    <div class="lamp-strip"><div class="names">${TRACKS.map(([, n]) => `<span>${n}</span>`).join('')}</div><div class="chart lamp-b"></div></div>
+    <div class="yu-filters" style="margin-top:10px"><label><input type="radio" name="lampf" value="" checked>全部</label>
+      <label><input type="radio" name="lampf" value="green"><i class="lamp green"></i>只看有綠燈的日子</label>
+      <label><input type="radio" name="lampf" value="red"><i class="lamp red"></i>只看有紅燈的日子</label></div>
+    <div class="yu-scroll" style="max-height:420px"><table class="yu lamps"><thead><tr><th>日期</th><th>加權收盤</th><th>游庭澔・台股（週J／自高點）</th><th>游庭澔・費半（週J／自高點）</th><th>CNN</th><th>騰落指標</th><th>來源</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">燈號：綠＝可進場訊號、橙＝注意（多空不明）、紅＝賣出訊號；灰色空白＝當時沒有資料。「當日」是每次更新當下寫入、之後不再更動的紀錄；「回推」是用現有歷史資料套用目前規則重算的結果，規則調整或歷史資料補齊後會跟著變，不代表當時實際看到的燈號。騰落指標的回推要等漲跌家數歷史補齊。非投資建議。</p>`;
+  const legend = $('.legend', el), tb = $('tbody', el);
+  const mk = (sel, time) => {
+    const c = makeChart($(sel, el));
+    c.applyOptions({ timeScale: { visible: time, borderColor: css('--axis') }, rightPriceScale: { minimumWidth: 72, borderColor: css('--axis') } });
+    return c;
+  };
+  const cA = mk('.lamp-a', false), cB = mk('.lamp-b', true);
+  const sA = cA.addAreaSeries({ lineColor: css('--ink2'), topColor: css('--wash'), bottomColor: 'transparent', lineWidth: 2, priceLineVisible: false,
+    priceFormat: { type: 'custom', minMove: 1, formatter: (x) => fmt(x, 0) } });
+  sA.setData(rows.map((r) => ({ time: r.d, value: r.twii })));
+  cB.applyOptions({ rightPriceScale: { visible: true, minimumWidth: 72, borderColor: css('--axis'), ticksVisible: false }, grid: { horzLines: { visible: false } }, crosshair: { horzLine: { visible: false } } });
+  cB.addLineSeries({ color: 'transparent', priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+    priceFormat: { type: 'custom', minMove: 1, formatter: () => '' } }).setData(rows.map((r) => ({ time: r.d, value: 0 })));  // 佔住右側座標寬度，讓兩張圖對齊
+  TRACKS.forEach(([k], i) => {
+    const h = cB.addHistogramSeries({ priceScaleId: 'row' + i, priceLineVisible: false, lastValueVisible: false, base: 0 });
+    cB.priceScale('row' + i).applyOptions({ scaleMargins: { top: i / N + 0.04, bottom: (N - 1 - i) / N + 0.04 } });
+    h.setData(rows.map((r) => ({ time: r.d, value: 1, color: col[r[k]] || css('--wash') })));
+  });
+  let lock = false;
+  [cA, cB].forEach((c) => c.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+    if (lock || !r) return;
+    lock = true; (c === cA ? cB : cA).timeScale().setVisibleLogicalRange(r); lock = false;
+  }));
+  const by = new Map(rows.map((r) => [r.d, r]));
+  const tkey = (t) => typeof t === 'string' ? t : `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
+  const dot = (v) => `<i class="lamp ${v ? lampOf(v) : ''}" style="width:9px;height:9px;box-shadow:none;margin:0 3px 0 8px"></i>`;
+  const show = (d) => {
+    const r = by.get(d) || last;
+    legend.innerHTML = `<b>${r.d.replaceAll('-', '/')}</b>　加權 <b>${fmt(r.twii)}</b>` + TRACKS.map(([k, n]) => `${dot(r[k])}${n.replace('游庭澔・', '')}`).join('');
+  };
+  [cA, cB].forEach((c) => c.subscribeCrosshairMove((p) => show(p.time ? tkey(p.time) : last.d)));
+  const range = (i) => [cA, cB].forEach((c) => showLast(c, [60, 125, 250][i], rows.length));
+  tabs($('.tabs.range', el), ['3個月', '6個月', '1年'], range, 1);
+  const cell = (v, t) => v ? `<i class="lamp ${lampOf(v)}" style="width:10px;height:10px;box-shadow:none;margin-right:6px"></i>${t}` : '—';
+  const mkt = (r, p) => cell(r[p], `${STAGE[r[p + '_stage']] || ''}<span class="tag">　${fmt(r[p + '_j'], 1)}／${fmt(r[p + '_dd'], 1)}%</span>`);
+  function paint(f) {
+    const list = [...rows].reverse().filter((r) => !f || TRACKS.some(([k]) => r[k] === f));
+    tb.innerHTML = list.map((r) => `<tr><td class="n">${r.d.replaceAll('-', '/')}</td><td class="n">${fmt(r.twii)}</td>
+      <td>${mkt(r, 'tw')}</td><td>${mkt(r, 'sox')}</td><td class="n">${fmt(r.cnn, 0)}</td>
+      <td>${cell(r.adl, (r.adl_rule ? `第 ${r.adl_rule} 條・` : '') + esc(r.adl_note || ''))}</td><td><span class="tag">${r.src === 'live' ? '當日' : '回推'}</span></td></tr>`).join('') ||
+      '<tr><td colspan="7" class="tag">沒有符合的日子</td></tr>';
+  }
+  $('.yu-filters', el).addEventListener('change', (e) => paint(e.target.value));
+  range(1); show(last.d); paint('');
+}
+
 /* ---------- AI 短評 ---------- */
 function aiCard(c) {
   if (!c) return;
@@ -493,18 +672,21 @@ function aiCard(c) {
 }
 
 /* ---------- 游庭澔邏輯模擬：AI 短評內的一列 ---------- */
-const LAMP_ZH = { green: '綠燈', yellow: '黃燈', red: '紅燈', gray: '灰燈' };
+// 燈號全站統一：綠＝可進場訊號、橙＝注意（多空不明）、紅＝賣出訊號。舊資料的 yellow／gray 一律視為橙
+const lampOf = (x) => x === 'green' || x === 'red' ? x : 'orange';
+const LAMP_ZH = { green: '綠燈：可進場訊號', orange: '橙燈：注意，多空不明', red: '紅燈：賣出訊號' };
+const LAMP_KEY = '<span class="tag">燈號：綠＝可進場訊號・橙＝注意（多空不明）・紅＝賣出訊號</span>';
 function yuAiCard(sum, com) {
   const y = sum?.yu, el = $('#yu-ai');
   if (!y || !el) return;
-  const mk = Object.values(y.markets).map((m) => `<div class="m ${m.light}">
-    <div class="t"><i class="lamp ${m.light}" title="${LAMP_ZH[m.light]}"></i>${esc(m.name)}：${m.light === 'green' ? '🟢 ' : ''}${esc(m.verdict)}</div>
+  const mk = Object.values(y.markets).map((m) => `<div class="m ${lampOf(m.light)}">
+    <div class="t"><i class="lamp ${lampOf(m.light)}" title="${LAMP_ZH[lampOf(m.light)]}"></i>${esc(m.name)}：${m.light === 'green' ? '🟢 ' : ''}${esc(m.verdict)}</div>
     <div class="d">週 J 值 ${fmt(m.j, 1)}（上週 ${fmt(m.j_prev, 1)}）｜自高點 ${fmt(m.dd, 1)}%，第 ${m.step} 個 5% 級距｜目標跌幅 ${m.target}% 已走 ${m.progress}%</div></div>`).join('');
   const chips = y.signals.map((x) => `<span class="chip ${x.state}" title="${esc(x.rule)}"><i class="lamp ${x.state === 'hit' ? 'green' : x.state === 'stop' ? 'red' : ''}"></i>${esc(x.label)} <b>${esc(x.value)}</b></span>`).join('');
   el.hidden = false;
-  el.innerHTML = `<div class="yu-head"><i class="lamp big ${y.light}" title="${LAMP_ZH[y.light]}"></i><b>游庭澔邏輯模擬</b>
+  el.innerHTML = `<div class="yu-head"><i class="lamp big ${lampOf(y.light)}" title="${LAMP_ZH[lampOf(y.light)]}"></i><b>游庭澔邏輯模擬</b>
       <span class="verdict">${y.light === 'green' ? '🟢 ' : ''}${esc(y.verdict)}</span>
-      <span class="tag">買進訊號 ${y.hits}／${y.signals.length} 項亮綠燈・依其週誌規則推算，非本人觀點</span></div>
+      <span class="tag">買進訊號 ${y.hits}／${y.signals.length} 項亮綠燈・依其週誌規則推算，非本人觀點</span>${LAMP_KEY}</div>
     <div class="yu-mk">${mk}</div><div class="chips">${chips}</div>
     ${com?.yu ? `<p>${esc(com.yu).replace(/^【(.+?)】/, '<b>【$1】</b>')}</p>` : ''}`;
 }
@@ -739,12 +921,15 @@ function taCard(ta, daily, to) {
     (meta.errors?.length ? `　<span class="err">${meta.errors.length} 個來源更新失敗，詳見後台</span>` : '') : '尚無資料，請先執行後台抓取';
   aiCard(com);
   yuAiCard(sum, com);
+  breadthAiCard(sum, com);
   keys.forEach((k, i) => { if (idx[i]?.length > 2) indexCard($('#indices'), k, idx[i], intra?.[k]); });
   fearCards(sum, twn, cnn, cnnNow, vix, vixUs);
   instCard(sum, inst);
   futCard(sum, fut);
   marginCard(sum, mar);
   turnoverCard(sum, to);
+  load('adl.json').then((adl) => adlCard(adl, idx[0], sum, com));
+  load('lamp_log.json').then(lampLogCard);
   Promise.all(['us_liquidity.json', 'fedwatch.json', 'us_summary.json', 'fx.json'].map(load)).then(([liq, fw, us, fx]) => { usLiqCard(us, liq); fedwatchCard(fw); fxCard(us, fx); });
   // 深淺色切換時重新整理（顏色取自 CSS 變數）
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());

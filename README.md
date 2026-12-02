@@ -13,6 +13,8 @@
 | 市場情緒 | 台股恐懼貪婪指數（自編）＋ VIXTWN；CNN Fear & Greed | 期交所、CNN |
 | 法人籌碼 | 三大法人買賣超、外資近 10 日合計；外資台指期淨未平倉 | 證交所 / FinMind、期交所 |
 | 融資與量能 | 上市、上櫃融資買賣張數／增減／餘額、融資維持率；上市成交金額 | 證交所 / FinMind、櫃買中心、凱基證券（MoneyDJ） |
+| 市場廣度 | 騰落線 ADL（上市股票每日上漲減下跌家數的累計）、淨上漲家數、加權指數三張同步圖；上漲比例（今日／昨日／3 日／5 日平均）、漲跌停與紅 K／黑 K 家數；上方有依此指標寫的 AI 短評與判讀指引 | 證交所每日收盤行情 |
+| 燈號紀錄 | 游庭澔邏輯（台股／費半）與騰落指標每個交易日的燈號，對照加權指數；當日紀錄寫入後不再改，過去的日期以現有資料回推 | `scripts/analyze.py` 的 `build_lamp_log` |
 
 後台頁 `admin.html` 可瀏覽每個資料集全部歷史並下載 CSV。
 
@@ -53,7 +55,7 @@ python -m http.server 8000           # 開 http://localhost:8000
 
 每個檔案是以日期 `d` 為鍵的 JSON 陣列，每次更新只新增或覆寫同日期，歷史不會刪除。
 
-`index_*.json` 日 K（加權指數的 `v` 為證交所上市成交金額，億元；其餘指數為 Yahoo 成交量）｜`intraday.json` 5 分／60 分 K｜`institutional.json` 三大法人（億元）｜`futures_oi.json` 台指期未平倉（口）｜`margin.json` 融資（張／億元）｜`turnover.json` 成交金額｜`vixtwn.json`｜`pcr.json`｜`cnn_fear_greed.json`｜`twn_fear.json`｜`commentary_log.json` 短評紀錄
+`index_*.json` 日 K（加權指數的 `v` 為證交所上市成交金額，億元；其餘指數為 Yahoo 成交量）｜`intraday.json` 5 分／60 分 K｜`institutional.json` 三大法人（億元）｜`futures_oi.json` 台指期未平倉（口）｜`margin.json` 融資（張／億元）｜`turnover.json` 成交金額｜`adl.json` 上市漲跌家數與騰落指數｜`lamp_log.json` 每日燈號紀錄｜`vixtwn.json`｜`pcr.json`｜`cnn_fear_greed.json`｜`twn_fear.json`｜`commentary_log.json` 短評紀錄
 
 ## 游庭澔週誌進出整理（`data/yu/`）
 
