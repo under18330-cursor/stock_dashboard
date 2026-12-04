@@ -266,5 +266,6 @@
 {"d":"2026-11-30","score":30.0,"rating":"fear"},
 {"d":"2026-12-01","score":32.5,"rating":"fear"},
 {"d":"2026-12-02","score":43.2,"rating":"fear"},
-{"d":"2026-12-03","score":47.2,"rating":"neutral"}
+{"d":"2026-12-03","score":47.1,"rating":"neutral"},
+{"d":"2026-12-04","score":47.1,"rating":"neutral"}
 ]
