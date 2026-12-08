@@ -555,11 +555,13 @@ function adlCard(adl, twDaily, sum, com) {
       <tbody><tr><td>${pc(last.ratio)}</td><td>${pc(prev?.ratio)}</td><td>${pc(avg(3))}</td><td>${pc(avg(5))}</td>
         <td class="up">${fmt(last.up)}</td><td class="up">${fmt(last.up_limit)}</td><td class="up">${fmt(last.red)}</td>
         <td class="down">${fmt(last.down)}</td><td class="down">${fmt(last.down_limit)}</td><td class="down">${fmt(last.black)}</td></tr></tbody></table></div>
-    <div class="card-head" style="margin:6px 0 0"><div class="legend"></div><div class="tabs range"></div></div>
+    <div class="card-head" style="margin:6px 0 0"><div class="legend"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="tabs mode"></div><div class="tabs range"></div></div></div>
     <div class="pane-t">騰落線</div><div class="chart adl-a"></div>
+    <div class="pane-t adl-rel-t">近 20 日方向：<i class="sw" style="background:var(--grid)"></i>同向　<i class="sw" style="background:var(--yu-sell)"></i>負背離（指數漲、騰落線跌）　<i class="sw" style="background:var(--yu-buy)"></i>正背離（指數跌、騰落線漲）</div><div class="chart adl-d"></div>
     <div class="pane-t">淨上漲家數（上漲 − 下跌）</div><div class="chart adl-b"></div>
-    <div class="pane-t">加權指數</div><div class="chart adl-c"></div>
-    <p class="note">上漲比例＝上漲家數／全部家數，比例愈高代表當天上漲的個股愈多。範圍為上市股票（不含 ETF、權證），漲跌與漲跌停家數取自臺灣證券交易所每日收盤行情，紅 K／黑 K 由個股開收盤價計算。騰落線自 ${adl[0].d.replaceAll('-', '/')} 起累計，歷史仍在回補時數值基準會變動。</p>`;
+    <div class="adl-c-wrap"><div class="pane-t">加權指數</div><div class="chart adl-c"></div></div>
+    <p class="note">上漲比例＝上漲家數／全部家數，比例愈高代表當天上漲的個股愈多。範圍為上市股票（不含 ETF、權證），漲跌與漲跌停家數取自臺灣證券交易所每日收盤行情，紅 K／黑 K 由個股開收盤價計算。騰落線自 ${adl[0].d.replaceAll('-', '/')} 起累計，歷史仍在回補時數值基準會變動。疊圖時兩條線各用自己的刻度（騰落線右軸、加權指數左軸），會依畫面範圍自動縮放，所以線與線的交叉位置沒有意義；要看的是兩條線的走向是否一致，下方色帶以近 20 個交易日的漲跌方向標出同向或背離。</p>`;
   const legend = $('.legend', el);
   const pf = { type: 'custom', minMove: 1, formatter: (x) => fmt(x, 0) };
   const mk = (sel, time) => {
@@ -567,7 +569,27 @@ function adlCard(adl, twDaily, sum, com) {
     c.applyOptions({ timeScale: { visible: time, borderColor: css('--axis') }, rightPriceScale: { minimumWidth: 72, borderColor: css('--axis') } });
     return c;
   };
-  const cA = mk('.adl-a', false), cB = mk('.adl-b', false), cC = mk('.adl-c', true);
+  const blank = { type: 'custom', minMove: 1, formatter: () => '' };
+  // 疊圖時騰落線圖多一條左軸；其他圖也各放一條看不見的線佔住同樣寬度，時間軸才對得齊
+  const pad = (c) => c.addLineSeries({ priceScaleId: 'left', color: 'transparent', priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: blank })
+    .setData(days.map((r) => ({ time: r.d, value: 0 })));
+  const cA = mk('.adl-a', false), cD = mk('.adl-d', false), cB = mk('.adl-b', false), cC = mk('.adl-c', true);
+  [cD, cB, cC].forEach(pad);
+  // 加權指數收盤線（左軸），疊在騰落線（右軸）上；兩條線各用自己的刻度
+  const sIdx = cA.addLineSeries({ priceScaleId: 'left', color: css('--ink2'), lineWidth: 1, priceLineVisible: false, lastValueVisible: true, priceFormat: { type: 'custom', minMove: 1, formatter: (x) => fmt(x, 0) } });
+  sIdx.setData(days.map((r) => ({ time: r.d, value: ohlc.get(r.d).c })));
+  // 近 20 日方向關係色帶
+  const REL = { same_up: ['同向走高', css('--grid')], same_dn: ['同向走低', css('--grid')], neg: ['負背離', css('--yu-sell')], pos: ['正背離', css('--yu-buy')] };
+  const relOf = new Map();
+  days.forEach((r, i) => {
+    if (i < 20) return;
+    const di = ohlc.get(r.d).c - ohlc.get(days[i - 20].d).c, da = r.adl - days[i - 20].adl;
+    relOf.set(r.d, di > 0 && da < 0 ? 'neg' : di < 0 && da > 0 ? 'pos' : di > 0 ? 'same_up' : 'same_dn');
+  });
+  cD.applyOptions({ grid: { horzLines: { visible: false } }, crosshair: { horzLine: { visible: false } } });
+  const sD = cD.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false, base: 0, priceFormat: blank });
+  sD.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0 } });
+  sD.setData(days.map((r) => relOf.has(r.d) ? { time: r.d, value: 1, color: REL[relOf.get(r.d)][1] } : { time: r.d, value: 1, color: 'transparent' }));
   const sA = cA.addLineSeries({ color: css('--up'), lineWidth: 2, priceLineVisible: false, priceFormat: pf });
   sA.setData(days.map((r) => ({ time: r.d, value: r.adl })));
   // 前波高低點：近 60 個交易日（不含最近 5 日）的騰落線極值，與 analyze.py 的認定一致
@@ -584,7 +606,7 @@ function adlCard(adl, twDaily, sum, com) {
   sB.setData(days.map((r) => ({ time: r.d, value: r.net, color: r.net >= 0 ? css('--up') : css('--down') })));
   const sC = cC.addCandlestickSeries({ ...candleOpts(), priceFormat: pf });
   sC.setData(days.map((r) => { const k = ohlc.get(r.d); return { time: r.d, open: k.o, high: k.h, low: k.l, close: k.c }; }));
-  const all = [cA, cB, cC];
+  const all = [cA, cD, cB, cC];
   let lock = false;
   all.forEach((c) => c.timeScale().subscribeVisibleLogicalRangeChange((r) => {
     if (lock || !r) return;
@@ -593,12 +615,23 @@ function adlCard(adl, twDaily, sum, com) {
   const tkey = (t) => typeof t === 'string' ? t : `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
   const show = (d) => {
     const r = by.get(d) || last, k = ohlc.get(r.d);
-    legend.innerHTML = `<b>${r.d.replaceAll('-', '/')}</b>　騰落線 <b>${fmt(r.adl)}</b>　淨上漲 <b class="${cls(r.net)}">${sgn(r.net)}</b> 家　上漲比例 <b>${fmt(r.ratio, 1)}%</b>　加權 <b>${fmt(k?.c, 0)}</b>`;
+    legend.innerHTML = `<b>${r.d.replaceAll('-', '/')}</b>　騰落線 <b>${fmt(r.adl)}</b>　淨上漲 <b class="${cls(r.net)}">${sgn(r.net)}</b> 家　上漲比例 <b>${fmt(r.ratio, 1)}%</b>　加權 <b>${fmt(k?.c, 0)}</b>${relOf.has(r.d) ? `　近20日 <b style="color:${relOf.get(r.d) === 'neg' ? 'var(--yu-sell)' : relOf.get(r.d) === 'pos' ? 'var(--yu-buy)' : 'inherit'}">${REL[relOf.get(r.d)][0]}</b>` : ''}`;
   };
   all.forEach((c) => c.subscribeCrosshairMove((p) => show(p.time ? tkey(p.time) : last.d)));
   const range = (i) => all.forEach((c) => showLast(c, i === 0 ? 125 : 250, days.length));
   tabs($('.tabs.range', el), ['6個月', '1年'], range);
-  range(0); show(last.d);
+  const paneA = $('.pane-t', el), baseTitle = paneA.textContent;
+  const sw = (v) => `<i class="sw" style="background:var(${v})"></i>`;
+  function mode(i) {  // 0＝疊圖（騰落線＋加權指數同一張），1＝分開
+    const over = i === 0;
+    all.forEach((c) => c.applyOptions({ leftPriceScale: { visible: over, minimumWidth: 64, borderColor: css('--axis') } }));
+    sIdx.applyOptions({ visible: over });
+    $('.adl-c-wrap', el).style.display = over ? 'none' : '';
+    cB.applyOptions({ timeScale: { visible: over } });
+    paneA.innerHTML = over ? `${sw('--up')}${esc(baseTitle)}（右軸）　${sw('--ink2')}加權指數（左軸）` : esc(baseTitle);
+  }
+  tabs($('.tabs.mode', el), ['疊圖', '分開'], (i) => { const r = cA.timeScale().getVisibleLogicalRange(); mode(i); if (r) all.forEach((c) => c.timeScale().setVisibleLogicalRange(r)); });
+  mode(0); range(0); show(last.d);
 }
 
 /* ---------- 每日燈號紀錄 ---------- */
