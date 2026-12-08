@@ -175,3 +175,5 @@ table.ta-t td, table.ta-t th { text-align: left; }
 .btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 600; }
 .btn.primary:hover { background: var(--ink2); }
 .top nav { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chart.adl-d { height: 26px; }
+.adl-rel-t .sw { width: 12px; height: 8px; }
