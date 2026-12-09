@@ -253,5 +253,5 @@
 {"d":"2026-12-04","twii":40963,"src":"live","cnn":39.8,"tw":"orange","tw_stage":"wait","tw_j":21.9,"tw_dd":-17.8,"sox":"orange","sox_stage":"wait","sox_j":14.5,"sox_dd":-36.0,"vix":"orange","vix_v":21.67,"adl":"red","adl_rule":5,"adl_note":"負背離：指數仍在上揚，騰落線卻下滑，個股跌多漲少，是回檔前的徵兆"},
 {"d":"2026-12-07","twii":38886,"src":"live","cnn":32.0,"tw":"orange","tw_stage":"wait","tw_j":20.2,"tw_dd":-22.0,"sox":"orange","sox_stage":"wait","sox_j":16.9,"sox_dd":-38.6,"vix":"orange","vix_v":23.26,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走低，尚未同創新低"},
 {"d":"2026-12-08","twii":38977,"src":"live","cnn":30.7,"tw":"orange","tw_stage":"wait","tw_j":20.7,"tw_dd":-21.8,"sox":"orange","sox_stage":"wait","sox_j":15.9,"sox_dd":-39.0,"vix":"orange","vix_v":21.83,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走低，尚未同創新低"},
-{"d":"2026-12-09","twii":38373,"src":"live","cnn":30.7,"tw":"orange","tw_stage":"wait","tw_j":17.3,"tw_dd":-23.0,"sox":"orange","sox_stage":"wait","sox_j":15.9,"sox_dd":-39.0,"vix":"orange","vix_v":21.83,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走低，尚未同創新低"}
+{"d":"2026-12-09","twii":38444,"src":"live","cnn":30.7,"tw":"orange","tw_stage":"wait","tw_j":17.7,"tw_dd":-22.8,"sox":"orange","sox_stage":"wait","sox_j":15.9,"sox_dd":-39.0,"vix":"orange","vix_v":21.83,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走低，尚未同創新低"}
 ]
