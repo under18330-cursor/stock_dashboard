@@ -1,1 +1,1 @@
-{"updated":"2026-12-09 06:16","errors":[],"us_errors":[]}
+{"updated":"2026-12-09 08:35","errors":["pcr: GET https://www.taifex.com.tw/cht/3/pcRatioDown failed: HTTP Error 403: Forbidden","futures: GET https://www.taifex.com.tw/cht/3/futContractsDateDown failed: HTTP Error 403: Forbidden"],"us_errors":[]}
