@@ -904,6 +904,25 @@ function taCard(ta, daily, to) {
       list(s.items) + '</div>').join('');
 }
 
+/* ---------- 游庭澔每週看法（排程自會員週誌整理） ---------- */
+function yuWeekCard(rows) {
+  const el = $('#yu-week');
+  if (!el || !rows?.length) return;
+  const NAME = { buy: '買進', sell: '調節', bond: '債券', pledge: '質押', pause: '暫停', hold: '續抱' };
+  const COL = { buy: '--yu-buy', sell: '--yu-sell', bond: '--yu-bond', pledge: '--yu-pledge', pause: '--yu-pause', hold: '--yu-pause' };
+  const list = [...rows].sort((a, b) => a.d < b.d ? 1 : -1);
+  const one = (r, open) => `<details class="yu-wk"${open ? ' open' : ''}>
+    <summary><span class="yu-no" style="background:var(${COL[r.stance] || '--yu-pause'})">${NAME[r.stance] || r.stance}</span>
+      <b>${r.d.replaceAll('-', '/')}</b> <span>${esc(r.headline)}</span></summary>
+    <div class="chips"><span class="chip">動作 <b>${esc(r.action)}</b></span><span class="chip">標的 <b>${esc(r.targets)}</b></span>
+      ${r.stock != null || r.bond != null || r.cash != null ? `<span class="chip">股／債／現金 <b>${[r.stock, r.bond, r.cash].map((v) => v == null ? '?' : v + '%').join('／')}</b></span>` : ''}</div>
+    <ul class="ta-list">${(r.view || []).map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
+    <p class="note">理由：${esc(r.reason)}</p></details>`;
+  el.hidden = false;
+  el.innerHTML = `<div class="card-head"><h2>每週看法</h2><span class="tag">每週自動整理，最新 ${list[0].d.replaceAll('-', '/')}</span></div>` +
+    list.slice(0, 12).map((r, i) => one(r, i === 0)).join('');
+}
+
 /* ---------- main ---------- */
 (async function main() {
   if (document.body.dataset.page === 'ta') {  // 分頁：大盤技術分析
@@ -917,6 +936,7 @@ function taCard(ta, daily, to) {
     const [meta, ev, al, wk, tw] = await Promise.all(['meta.json', 'yu/events.json', 'yu/allocation.json', 'yu/twii_weekly.json', 'index_TWII.json'].map(load));
     $('#updated').textContent = meta ? `指數更新：${meta.updated}（台北時間）` : '';
     yuCard(ev, al, wk, tw);
+    load('yu/weekly.json').then(yuWeekCard);
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
     return;
   }

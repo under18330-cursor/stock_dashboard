@@ -34,5 +34,6 @@
 {"d":"2026-04-26","stock":null,"bond":null,"cash":5,"est":false},
 {"d":"2026-05-31","stock":95,"bond":null,"cash":null,"est":true},
 {"d":"2026-09-13","stock":90,"bond":null,"cash":null,"est":false},
-{"d":"2026-11-15","stock":82,"bond":4,"cash":14,"est":false}
+{"d":"2026-11-15","stock":82,"bond":4,"cash":14,"est":false},
+{"d":"2026-12-06","stock":87,"bond":3,"cash":10,"est":false}
 ]

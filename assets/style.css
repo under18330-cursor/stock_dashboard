@@ -175,3 +175,9 @@ table.ta-t td, table.ta-t th { text-align: left; }
 .btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 600; }
 .btn.primary:hover { background: var(--ink2); }
 .top nav { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+/* 游庭澔每週看法 */
+.yu-wk { border-top: 1px solid var(--grid); padding: 8px 0; }
+.yu-wk summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.yu-wk summary .yu-no { align-self: center; }
+.yu-wk summary span:last-child { color: var(--ink2); }
+.yu-wk .chips { margin: 8px 0 4px; }

@@ -1,0 +1,48 @@
+name: yu-weekly
+
+# 每週登入會員網站，把游庭澔「總經資產配置看法」週誌的新條目整理成重點，寫入 data/yu/
+on:
+  workflow_dispatch:
+  push:                            # 程式或排程有改動時立即跑一次
+    paths:
+      - "scripts/yu_fetch.py"
+      - ".github/workflows/yu-weekly.yml"
+  schedule:
+    # 時間為 UTC（台北 = UTC+8）。週誌通常在週末更新，週日、週一各看一次；沒有新條目就不會動檔案
+    - cron: "20 4 * * 0"          # 週日 12:20
+    - cron: "40 22 * * 0"         # 週一 06:40
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data              # 與 update-data 共用，避免同時提交
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Fetch and summarize weekly journal
+        env:
+          YU_USER: ${{ secrets.YU_USER }}
+          YU_PASS: ${{ secrets.YU_PASS }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$YU_USER" ] || [ -z "$YU_PASS" ]; then echo "YU_USER / YU_PASS not set, skipping"; exit 0; fi
+          pip install --quiet anthropic
+          python scripts/yu_fetch.py
+      - name: Commit data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/yu
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "data: yu weekly $(TZ=Asia/Taipei date '+%Y-%m-%d') [skip ci]"
+          git pull --rebase --autostash
+          git push
