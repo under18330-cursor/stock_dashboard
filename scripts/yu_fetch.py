@@ -43,7 +43,7 @@ SYSTEM = """你會收到游庭澔（財經皓角）會員週誌「總經資產�
 欄位：
 - headline：一句話總結他這週的看法與動作，40 字內。
 - view：3 到 6 則重點（總經判斷、市場位階、他觀察的指標與結論）。
-- stance：這週的實際動作。buy 買進或加碼股票；sell 調節或減碼；bond 債券部位調整；pledge 動用質押或槓桿；pause 明確表示暫停建倉或停止買進；hold 沒有動作、續抱觀望。
+- stance：這週的實際動作。buy 買進或加碼股票；sell 調節或減碼；bond 債券部位調整；pledge 動用質押或槓桿；pause 明確表示暫停建倉或停止買進；hold 沒有動作、續抱觀望。你會看到上一筆已記錄的動作：如果這週只是延續同一個立場（例如上週已暫停、這週仍暫停）而沒有新的買賣，就填 hold，不要重複記成新的動作。
 - action：動作的簡短描述，12 字內（例如「中期回調佈建」「暫停建倉、重新累積現金」）；hold 時寫「續抱觀望」。
 - targets：涉及的標的（例如「QQQ、SOXX」「006208」「短債 → 股票」）；沒有就寫「—」。
 - tw：這週的動作是否涉及台股部位。
@@ -143,7 +143,7 @@ def split_entries(page):
 
 
 # ---------- Claude ----------
-def summarize(d, text, head):
+def summarize(d, text, head, prev=""):
     """回傳整理後的 dict；沒有金鑰或失敗時回傳 None。"""
     if not os.environ.get("ANTHROPIC_API_KEY"):
         log("  [yu] 未設定 ANTHROPIC_API_KEY，無法整理週誌")
@@ -163,7 +163,8 @@ def summarize(d, text, head):
             fallbacks="default",  # 主模型拒答時由伺服器自動改用備援模型
             system=SYSTEM,
             output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
-            messages=[{"role": "user", "content": f"條目日期：{d}\n\n頁首自述的目前資產比例：\n{head}\n\n本週條目：\n{text}"}],
+            messages=[{"role": "user", "content": f"條目日期：{d}\n\n上一筆已記錄的動作：{prev or '無'}\n\n"
+                                                    f"頁首自述的目前資產比例：\n{head}\n\n本週條目：\n{text}"}],
         )
     except anthropic.AuthenticationError as e:
         log(f"  [yu] Claude API 金鑰無效: {e}")
@@ -225,7 +226,8 @@ def main():
     log(f"[yu] 登入成功，頁面共 {len(entries)} 筆條目，最新 {entries[0][0]}，新條目 {len(new)} 筆")
     done = 0
     for d, text in new:
-        s = summarize(d, text[:30000], head)
+        prev = f"{events[-1]['d']} {events[-1]['type']}：{events[-1]['action']}" if events else ""
+        s = summarize(d, text[:30000], head, prev)
         if not s:
             log(f"  [yu] {d} 整理失敗，下次再試")
             break
