@@ -259,5 +259,6 @@
 {"d":"2026-12-07","d_long":3216,"d_short":5136,"d_net":-1920,"d_trade_net":155,"t_long":100570,"t_short":3534,"t_net":97036,"t_trade_net":-4487,"f_long":9745,"f_short":106723,"f_net":-96978,"f_trade_net":6631},
 {"d":"2026-12-08","d_long":2969,"d_short":4759,"d_net":-1790,"d_trade_net":153,"t_long":100515,"t_short":3534,"t_net":96981,"t_trade_net":-55,"f_long":10551,"f_short":107636,"f_net":-97085,"f_trade_net":-89},
 {"d":"2026-12-09","d_long":3073,"d_short":4766,"d_net":-1693,"d_trade_net":139,"t_long":100508,"t_short":3620,"t_net":96888,"t_trade_net":-93,"f_long":10842,"f_short":108305,"f_net":-97463,"f_trade_net":-368},
-{"d":"2026-12-10","d_long":2577,"d_short":4864,"d_net":-2287,"d_trade_net":-547,"t_long":102704,"t_short":3523,"t_net":99181,"t_trade_net":2293,"f_long":9739,"f_short":109740,"f_net":-100001,"f_trade_net":-2540}
+{"d":"2026-12-10","d_long":2577,"d_short":4864,"d_net":-2287,"d_trade_net":-547,"t_long":102704,"t_short":3523,"t_net":99181,"t_trade_net":2293,"f_long":9739,"f_short":109740,"f_net":-100001,"f_trade_net":-2540},
+{"d":"2026-12-11","d_long":4045,"d_short":3649,"d_net":396,"d_trade_net":2613,"t_long":98674,"t_short":3939,"t_net":94735,"t_trade_net":-4446,"f_long":11818,"f_short":108471,"f_net":-96653,"f_trade_net":3386}
 ]
