@@ -2,7 +2,7 @@
 """每週登入 jackalopelin.com，讀「會員專屬 – 總經資產配置看法」週誌的新條目，整理成重點後寫入 data/yu/。
 
   - data/yu/weekly.json      每週一筆：重點摘要、本週動作、股／債／現金比例
-  - data/yu/events.json      有實際進出（買、賣、債券、質押、暫停）時追加一筆
+  - data/yu/events.json      每週追加一筆（買、賣、債券、質押、暫停；沒有新動作記為續抱觀望）
   - data/yu/allocation.json  有寫出資產比例時追加一筆
 
 週誌是付費內容，而這個儲存庫是公開的，所以只存 Claude 改寫的重點摘要，不存原文，
@@ -237,7 +237,7 @@ def main():
                        "reason": s["reason"], "stock": stock, "bond": bond, "cash": cash})
         if stock is not None or bond is not None or cash is not None:
             alloc.append({"d": d, "stock": stock, "bond": bond, "cash": cash, "est": False})
-        if s["stance"] != "hold":
+        if True:  # 每週都記一筆，續抱觀望也記，表格才看得到每一週
             wk, close = twii_week(d, idx)
             note = "／".join("?" if v is None else f"{v:g}" for v in (stock, bond, cash)) if stock is not None else None
             events.append({"n": max([e.get("n", 0) for e in events] + [0]) + 1, "d": d, "type": s["stance"],
