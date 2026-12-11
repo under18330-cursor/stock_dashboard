@@ -705,7 +705,8 @@ function yuCard(ev, alloc, wk, twDaily) {
   if (!el) return;
   if (!ev?.length || !wk?.length) { el.innerHTML = '<p class="note">尚無資料</p>'; return; }
   const TYPES = { buy: ['買股', '--yu-buy', 'arrowUp', 'belowBar'], sell: ['賣出／調節', '--yu-sell', 'arrowDown', 'aboveBar'],
-    bond: ['債券進出', '--yu-bond', 'circle', 'aboveBar'], pledge: ['質押', '--yu-pledge', 'square', 'belowBar'], pause: ['停止買入', '--yu-pause', 'square', 'aboveBar'] };
+    bond: ['債券進出', '--yu-bond', 'circle', 'aboveBar'], pledge: ['質押', '--yu-pledge', 'square', 'belowBar'], pause: ['停止買入', '--yu-pause', 'square', 'aboveBar'],
+    hold: ['續抱觀望', '--neutral', 'circle', 'aboveBar'] };
   // 週線：整理檔為底，本站日 K 有的週以日 K 為準並往後延伸
   const weeks = new Map(wk.map((w) => [mondayOf(w.d), { time: w.d, value: w.c }]));
   (twDaily || []).forEach((r) => { const k = mondayOf(r.d); const w = weeks.get(k); if (w) w.value = Math.round(r.c); else weeks.set(k, { time: r.d, value: Math.round(r.c) }); });
@@ -724,7 +725,7 @@ function yuCard(ev, alloc, wk, twDaily) {
     <div class="chart yu"></div>
     <div class="legend">股市部位 %（他自述）</div>
     <div class="chart yu-al"></div>
-    <div class="yu-key"><span>▲ 買股（線下）</span><span>▼ 賣出／調節</span><span>● 債券進出</span><span>■ 質押（線下）／停止買入（線上）</span><span>編號後有「台」＝該次動到台股</span></div>
+    <div class="yu-key"><span>▲ 買股（線下）</span><span>▼ 賣出／調節</span><span>● 債券進出</span><span>■ 質押（線下）／停止買入（線上）</span><span>● 灰色＝續抱觀望</span><span>編號後有「台」＝該次動到台股</span></div>
     <div class="yu-scroll"><table class="yu"><thead><tr><th>#</th><th>日期</th><th>動作</th><th>標的</th><th>當週加權</th><th>理由／觸發指標</th><th>股／債／現</th></tr></thead><tbody></tbody></table></div>
     <p class="note">資料為其會員週誌的重點整理（非原文），標記位置是該週加權指數收盤；他的主力是美股 QQQ／SOXX，台股 006208 為輔。點標記或表格列可互相對照。股市部位為他自述，2025/9 後多為文字推估。非投資建議。</p>`;
   const legend = $('.legend', el), tb = $('tbody', el);
@@ -751,7 +752,8 @@ function yuCard(ev, alloc, wk, twDaily) {
   function paint() {
     idx.setMarkers(evs.filter(vis).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0).map((e) => ({ time: e.time, position: TYPES[e.type][3], shape: TYPES[e.type][2], color: css(TYPES[e.type][1]),
       text: e.n + (e.tw ? '台' : ''), size: e.tw ? 1.4 : 1 })));
-    tb.innerHTML = evs.filter(vis).map((e) => `<tr data-n="${e.n}"><td><span class="yu-no" style="background:var(${TYPES[e.type][1]})">${e.n}</span></td>
+    // 表格：最新的在最上面
+    tb.innerHTML = evs.filter(vis).sort((a, b) => b.d < a.d ? -1 : b.d > a.d ? 1 : b.n - a.n).map((e) => `<tr data-n="${e.n}"><td><span class="yu-no" style="background:var(${TYPES[e.type][1]})">${e.n}</span></td>
       <td class="n">${e.d.replaceAll('-', '/')}</td><td><span class="tag">${TYPES[e.type][0]}</span><br>${esc(e.action)}</td>
       <td>${e.tw ? '<b>' + esc(e.targets) + '</b>' : esc(e.targets)}</td><td class="n">${fmt(e.twii_close)}</td><td>${esc(e.reason)}</td><td class="n">${esc(e.alloc_note || '—')}</td></tr>`).join('');
   }
