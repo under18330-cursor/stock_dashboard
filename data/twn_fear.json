@@ -243,5 +243,5 @@
 {"d":"2026-12-10","score":16.2,"rating":"極度恐懼","momentum":3.0,"pcr":7.0,"fut":5.8,"spot10":49.0,"vix":20.8,"margin":11.8},
 {"d":"2026-12-11","score":15.2,"rating":"極度恐懼","momentum":1.0,"pcr":7.8,"fut":10.6,"spot10":45.8,"vix":17.2,"margin":8.9},
 {"d":"2026-12-14","score":16.7,"rating":"極度恐懼","momentum":1.4,"pcr":9.8,"fut":12.6,"spot10":44.2,"vix":23.6,"margin":8.4},
-{"d":"2026-12-15","score":16.3,"rating":"極度恐懼","momentum":0.6,"pcr":9.4,"fut":12.2,"spot10":43.0}
+{"d":"2026-12-15","score":17.5,"rating":"極度恐懼","momentum":0.6,"pcr":9.4,"fut":12.2,"spot10":43.0,"vix":22.3}
 ]
