@@ -258,5 +258,5 @@
 {"d":"2026-12-11","twii":36814,"src":"live","cnn":24.5,"tw":"green","tw_stage":"green","tw_j":8.7,"tw_dd":-26.1,"sox":"orange","sox_stage":"wait","sox_j":20.1,"sox_dd":-37.4,"vix":"orange","vix_v":23.25,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走低，尚未同創新低"},
 {"d":"2026-12-14","twii":37028,"src":"live","cnn":23.9,"tw":"green","tw_stage":"green","tw_j":5.7,"tw_dd":-25.7,"sox":"orange","sox_stage":"wait","sox_j":20.5,"sox_dd":-39.3,"vix":"orange","vix_v":24.61,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走低，尚未同創新低"},
 {"d":"2026-12-15","twii":36102,"src":"live","cnn":22.1,"tw":"green","tw_stage":"green","tw_j":-0.4,"tw_dd":-27.5,"sox":"orange","sox_stage":"wait","sox_j":19.5,"sox_dd":-39.6,"vix":"orange","vix_v":25.4,"adl":"orange","adl_rule":4,"adl_note":"指數尚未跌破前波低點，騰落線已先創新低，下跌力道強，指數有機會跟著破底"},
-{"d":"2026-12-16","twii":36699,"src":"live","cnn":22.1,"tw":"green","tw_stage":"green","tw_j":6.8,"tw_dd":-26.3,"sox":"orange","sox_stage":"wait","sox_j":19.5,"sox_dd":-39.6,"vix":"orange","vix_v":25.4,"adl":"orange","adl_rule":4,"adl_note":"指數尚未跌破前波低點，騰落線已先創新低，下跌力道強，指數有機會跟著破底"}
+{"d":"2026-12-16","twii":36751,"src":"live","cnn":22.1,"tw":"green","tw_stage":"green","tw_j":7.1,"tw_dd":-26.2,"sox":"orange","sox_stage":"wait","sox_j":19.5,"sox_dd":-39.6,"vix":"orange","vix_v":25.4,"adl":"orange","adl_rule":4,"adl_note":"指數尚未跌破前波低點，騰落線已先創新低，下跌力道強，指數有機會跟著破底"}
 ]
