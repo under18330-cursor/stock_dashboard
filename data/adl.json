@@ -257,5 +257,6 @@
 {"d":"2026-12-14","up":354,"up_limit":11,"down":656,"down_limit":2,"flat":70,"red":259,"black":764,"net":-302,"ratio":32.78,"adl":-12702},
 {"d":"2026-12-15","up":199,"up_limit":12,"down":797,"down_limit":3,"flat":76,"red":297,"black":703,"net":-598,"ratio":18.56,"adl":-13300},
 {"d":"2026-12-16","up":715,"up_limit":30,"down":281,"down_limit":0,"flat":79,"red":817,"black":204,"net":434,"ratio":66.51,"adl":-12866},
-{"d":"2026-12-17","up":841,"up_limit":66,"down":189,"down_limit":2,"flat":48,"red":715,"black":285,"net":652,"ratio":78.01,"adl":-12214}
+{"d":"2026-12-17","up":841,"up_limit":66,"down":189,"down_limit":2,"flat":48,"red":715,"black":285,"net":652,"ratio":78.01,"adl":-12214},
+{"d":"2026-12-18","up":600,"up_limit":28,"down":411,"down_limit":2,"flat":69,"red":363,"black":654,"net":189,"ratio":55.56,"adl":-12025}
 ]
