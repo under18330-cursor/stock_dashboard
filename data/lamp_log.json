@@ -261,5 +261,5 @@
 {"d":"2026-12-16","twii":36867,"src":"live","cnn":22.6,"tw":"green","tw_stage":"green","tw_j":7.9,"tw_dd":-26.0,"sox":"orange","sox_stage":"watch","sox_j":30.9,"sox_dd":-36.0,"vix":"orange","vix_v":23.77,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走低，尚未同創新低"},
 {"d":"2026-12-17","twii":38267,"src":"live","cnn":32.0,"tw":"orange","tw_stage":"wait","tw_j":16.6,"tw_dd":-23.2,"sox":"orange","sox_stage":"watch","sox_j":48.4,"sox_dd":-30.4,"vix":"orange","vix_v":20.38,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走低，尚未同創新低"},
 {"d":"2026-12-18","twii":38437,"src":"live","cnn":40.4,"tw":"orange","tw_stage":"wait","tw_j":17.7,"tw_dd":-22.9,"sox":"orange","sox_stage":"watch","sox_j":48.7,"sox_dd":-30.3,"vix":"orange","vix_v":17.39,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走高，尚未同創新高"},
-{"d":"2026-12-21","twii":39557,"src":"live","cnn":40.4,"tw":"orange","tw_stage":"watch","tw_j":30.5,"tw_dd":-20.6,"sox":"orange","sox_stage":"watch","sox_j":48.7,"sox_dd":-30.3,"vix":"orange","vix_v":17.39,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走高，尚未同創新高"}
+{"d":"2026-12-21","twii":39579,"src":"live","cnn":40.4,"tw":"orange","tw_stage":"watch","tw_j":30.6,"tw_dd":-20.6,"sox":"orange","sox_stage":"watch","sox_j":48.7,"sox_dd":-30.3,"vix":"orange","vix_v":17.39,"adl":"orange","adl_rule":0,"adl_note":"指數與騰落線同步走高，尚未同創新高"}
 ]
